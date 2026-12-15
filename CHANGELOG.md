@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Replaced fixed-offset genotype identity estimation with Edlib pairwise
+  alignment while preserving the previous method as a benchmark baseline.
+- Added comparable-base, mismatch, gap, ambiguity, and between-genotype
+  margin metrics; separated nearest-reference metadata from sample lineage
+  and source interpretation.
+- Pinned a public BioContainers Edlib image and the Conda environment.
+- Added unit tests, a 205-genome PRJNA294670 comparison with prior MAFFT
+  results, and a reproducible benchmark script.
+
 ## 0.1.0-dev
 
 - Initial Nextflow DSL2 scaffold.

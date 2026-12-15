@@ -181,7 +181,7 @@ def alert_rows(sample_rows, genotype_rows):
     for row in genotype_rows:
         status = row.get("status", "")
         source = row.get("source", "unknown")
-        if status in {"low_confidence", "ambiguous", "failed"} or source == "unknown":
+        if status in {"low_confidence", "ambiguous", "failed"}:
             alerts.append(
                 {
                     "sample_id": row.get("sample_id", ""),
@@ -233,13 +233,12 @@ def report_findings(sample_rows, genotype_rows, alerts):
     assigned = [
         row.get("sample_id", "")
         for row in genotype_rows
-        if row.get("status", "") not in {"low_confidence", "ambiguous", "failed"}
-        and row.get("source", "unknown") != "unknown"
+        if row.get("status", "") == "nearest_reference_only"
     ]
     uncertain = sorted({row.get("sample_id", "") for row in alerts if row.get("type") in {"coverage", "consensus", "genotyping"}})
 
     findings.append(f"{len(sample_rows)} sample(s) were included in this batch report.")
-    findings.append(f"{len(assigned)} sample(s) have reportable genotype/source assignments.")
+    findings.append(f"{len(assigned)} sample(s) have a nearest-reference genotype result; lineage and source require separate validation.")
     if low_genome:
         findings.append("Low genome breadth was detected in: " + ", ".join(filter(None, low_genome)) + ".")
     else:
@@ -262,7 +261,7 @@ def summary_cards(sample_rows, genotype_rows, alerts):
     cards = [
         ("Samples", str(len(sample_rows))),
         ("Wild-like", str(counts["wild"])),
-        ("Vaccine-like", str(counts["vaccine"])),
+        ("Source unknown", str(counts["unknown"])),
         ("Unknown", str(counts["unknown"])),
         ("Alerts", str(len(alerts))),
     ]
@@ -847,7 +846,7 @@ def build_pdf_pages(sample_rows, genotype_rows, gene_rows, alerts, findings, gen
     cards = [
         ("Samples", len(sample_rows), "#0f766e"),
         ("Wild-like", counts["wild"], SOURCE_COLORS["wild"]),
-        ("Vaccine-like", counts["vaccine"], SOURCE_COLORS["vaccine"]),
+        ("Source unknown", counts["unknown"], SOURCE_COLORS["unknown"]),
         ("Unknown", counts["unknown"], SOURCE_COLORS["unknown"]),
         ("Alerts", len(alerts), "#ba3a20" if alerts else "#52606d"),
     ]

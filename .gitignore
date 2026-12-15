@@ -1,0 +1,9 @@
+# Nextflow execution artifacts
+.nextflow/
+.nextflow.log*
+work/
+results/
+
+# Python bytecode
+__pycache__/
+*.py[cod]

@@ -13,7 +13,7 @@
 **ChikScan** is a Nextflow DSL2 pipeline for chikungunya virus (CHIKV)
 sequencing analysis. It takes raw FASTQ reads and produces quality-control
 reports, alignments, coverage summaries, consensus sequences, variant tables,
-nearest-reference genotype/source calls, phylogeny files, and batch HTML/PDF
+nearest-reference genotype comparisons, phylogeny files, and batch HTML/PDF
 reports.
 
 The pipeline is built for reproducible CHIKV genomic surveillance workflows,
@@ -34,7 +34,7 @@ ChikScan currently performs:
 - per-base depth, genome breadth, and GFF-derived gene/domain coverage
 - masked consensus FASTA generation
 - nucleotide variant tables and CDS-overlapping amino-acid mutation tables
-- nearest-reference genotype, lineage, and wild/vaccine source assignment
+- nearest-reference genotype and aligned identity, with lineage and source labels kept as reference metadata
 - batch consensus distance matrix and UPGMA Newick tree
 - batch HTML/PDF reports with coverage, genotyping, alerts, and phylogeny
 
@@ -42,7 +42,7 @@ ChikScan currently performs:
 
 ## Quick Start
 
-Run ChikScan directly from GitHub with Docker. No local clone is required:
+Run ChikScan directly from GitHub with Docker:
 
 ```bash
 nextflow run brennovmh/ChikScan \
@@ -181,7 +181,7 @@ See [Output Documentation](docs/output.md) for the full output structure.
 | `--skip_alignment` | `false` | Skip BWA-MEM alignment and BAM processing. |
 | `--skip_coverage` | `false` | Skip per-base depth and coverage summary. |
 | `--skip_consensus` | `false` | Skip variant calling and consensus FASTA generation. |
-| `--skip_genotyping` | `false` | Skip nearest-reference genotype/source assignment. |
+| `--skip_genotyping` | `false` | Skip nearest-reference genotype comparison. |
 | `--skip_phylogeny` | `false` | Skip batch distance-tree generation. |
 | `--skip_report` | `false` | Skip final batch HTML/PDF report generation. |
 | `--min_consensus_depth` | `10` | Minimum depth required to keep a consensus base unmasked. |
@@ -211,6 +211,7 @@ with `.`.
 - [Architecture](docs/architecture.md)
 - [Output Documentation](docs/output.md)
 - [Reference Panel](docs/reference_panel.md)
+- [Genotyping Method and Benchmark](docs/genotyping_method.md)
 - [Development Notes](docs/development.md)
 - [Changelog](CHANGELOG.md)
 - [Citations](CITATIONS.md)

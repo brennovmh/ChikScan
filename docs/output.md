@@ -66,8 +66,8 @@
 - `batch_reports/chikscan_report.pdf`
 - `batch_reports/chikscan_phylogeny.svg`
 
-The HTML report includes the ChikScan logo, batch wild/vaccine source counts,
-automated interpretation notes, alert tables, genotyping status/source tables,
+The HTML report includes the ChikScan logo, sample source-unknown counts,
+automated interpretation notes, alert tables, genotyping status/metadata tables,
 genome coverage bars, gene/domain coverage heatmaps at >=10x with explicit
 E2 and E1 columns when annotated, and a colored phylogeny. The PDF is a compact
 executive report with batch counts, interpretation notes, sample-level
@@ -79,14 +79,19 @@ Newick strings, and full metadata tables remain in the HTML/CSV outputs.
 
 - `<sample_id>/genotyping/*.genotype.csv`
 
-The genotyping CSV reports the nearest reference, genotype, lineage, inferred
-source, identity, distance, comparable bases, ambiguous bases, status, and
-notes. If `--genotype_references` is not provided, the pipeline falls back to
-the bundled reference panel; assignments from a single reference are marked in
-the note field as nearest-reference only. Rendered HTML/PDF reports show
-genotype but hide lineage. Samples are not reported as vaccine-like solely
-because a vaccine-labeled reference is nearest; divergent samples remain wild
-and include a note with the vaccine-like distance threshold.
+The genotyping CSV retains its original columns and adds mismatches, internal
+gaps, comparable fraction of canonical reference bases, and the identity margin
+to the best reference of a different genotype. Edlib aligns internal indels;
+terminal gaps do not enter the gap count. Identity uses only aligned columns
+with A/C/G/T in both sequences. `ambiguous_bases` counts noncanonical bases in
+both input sequences; these bases are excluded from identity. Identity and
+distance exclude gaps, which are reported separately. `lineage` is
+`unassigned` and `source` is `unknown` for samples. The closest reference's
+annotations appear in `nearest_reference_lineage` and
+`nearest_reference_source`. `status=nearest_reference_only` describes a
+proximity result, not a validated lineage assignment. A tie across distinct
+genotypes yields `status=ambiguous` and `identity_margin=0`. No new confidence
+threshold is applied. The bundled seven-reference panel is used by default.
 
 ### Reference Selection
 

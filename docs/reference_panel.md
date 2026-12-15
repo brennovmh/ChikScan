@@ -26,11 +26,11 @@ accession|genotype=<value>|lineage=<value>|source=<wild|vaccine>|country=<value>
 
 ## Interpretation
 
-The pipeline uses this panel for genotype assignment and vaccine-reference
-proximity checks. Samples are not reported as vaccine-like solely because a
-vaccine-labeled reference is nearest; divergent samples remain wild and carry a
-note describing the vaccine-like distance threshold. This is a genomic
-similarity screen, not a regulatory determination of vaccine product identity.
+The pipeline uses this panel for nearest-reference genotype comparison. The
+`source` annotation describes the reference only. A sample close to a
+vaccine-labeled or wild-labeled reference retains `source=unknown`; genomic
+proximity alone does not establish its origin. No vaccine distance threshold
+is applied to sample interpretation.
 
 For stronger vaccine-strain discrimination, add product-specific references
 when public complete sequences or validated local surrogate sequences are

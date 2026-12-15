@@ -2,7 +2,10 @@
 
 import argparse
 import csv
+import re
 import sys
+
+import edlib
 
 
 FIELDNAMES = [
@@ -17,6 +20,15 @@ FIELDNAMES = [
     "ambiguous_bases",
     "status",
     "note",
+    "mismatches",
+    "gaps",
+    "comparable_fraction",
+    "identity_margin",
+    "second_genotype",
+    "second_genotype_identity",
+    "nearest_reference_lineage",
+    "nearest_reference_source",
+    "lineage_status",
 ]
 
 
@@ -121,11 +133,7 @@ SOURCE_ALIASES = {
     "live_attenuated": "vaccine",
 }
 
-ANCHOR_SIZE = 21
-ANCHOR_STRIDE = 50
-MIN_OVERLAP_FRACTION = 0.7
-KMER_INDEX_CACHE = {}
-MAX_VACCINE_LIKE_DISTANCE = 0.005
+BASES = frozenset("ACGT")
 
 
 def parse_fasta(path):
@@ -184,103 +192,61 @@ def normalize_source(value):
     return SOURCE_ALIASES.get(normalized, "unknown")
 
 
-def sample_source_from_nearest(reference_source, distance):
-    if reference_source == "vaccine" and distance > MAX_VACCINE_LIKE_DISTANCE:
-        return "wild"
-    return reference_source
-
-
 def compare_sequences(query, reference):
-    best = None
-    for offset in candidate_offsets(query.upper(), reference.upper()):
-        metrics = compare_at_offset(query.upper(), reference.upper(), offset)
-        if metrics is None:
-            continue
-        if best is None or (
-            metrics["distance"],
-            -metrics["compared_bases"],
-        ) < (
-            best["distance"],
-            -best["compared_bases"],
-        ):
-            best = metrics
-    return best
+    """Align full sequences; score only homologous canonical-base columns.
 
-
-def candidate_offsets(query, reference):
-    offsets = [0]
-    if len(query) < ANCHOR_SIZE or len(reference) < ANCHOR_SIZE:
-        return offsets
-
-    query_positions = kmer_index(query)
-
-    counts = {}
-    for index in range(0, len(reference) - ANCHOR_SIZE + 1, ANCHOR_STRIDE):
-        kmer = reference[index:index + ANCHOR_SIZE]
-        if set(kmer) <= set("ACGT"):
-            for query_index in query_positions.get(kmer, [])[:5]:
-                offset = query_index - index
-                counts[offset] = counts.get(offset, 0) + 1
-
-    for offset, count in sorted(counts.items(), key=lambda item: (-item[1], abs(item[0])))[:8]:
-        if offset not in offsets:
-            offsets.append(offset)
-    return offsets
-
-
-def kmer_index(sequence):
-    cached = KMER_INDEX_CACHE.get(sequence)
-    if cached is not None:
-        return cached
-
-    positions = {}
-    for index in range(0, len(sequence) - ANCHOR_SIZE + 1):
-        kmer = sequence[index:index + ANCHOR_SIZE]
-        if set(kmer) <= set("ACGT"):
-            positions.setdefault(kmer, []).append(index)
-    KMER_INDEX_CACHE[sequence] = positions
-    return positions
-
-
-def compare_at_offset(query, reference, offset):
-    reference_start = max(0, -offset)
-    reference_end = min(len(reference), len(query) - offset)
-    if reference_end <= reference_start:
+    Edlib optimizes edit distance, not identity after masking. A long N tract
+    can therefore admit multiple equally optimal paths. We expose comparable
+    fraction and do not interpret a high identity from sparse data as validated.
+    """
+    query, reference = query.upper(), reference.upper()
+    if not query or not reference or not (set(query) & BASES):
         return None
-
-    overlap = reference_end - reference_start
-    if overlap < min(len(query), len(reference)) * MIN_OVERLAP_FRACTION:
+    result = edlib.align(query, reference, mode="NW", task="path")
+    cigar = result["cigar"]
+    if not cigar:
         return None
-
-    compared = 0
-    mismatches = 0
-    ambiguous = max(len(query), len(reference)) - overlap
-    for reference_index in range(reference_start, reference_end):
-        query_base = query[reference_index + offset]
-        reference_base = reference[reference_index]
-        if query_base in "N-" or reference_base in "N-":
-            ambiguous += 1
-            continue
-        if query_base not in "ACGT" or reference_base not in "ACGT":
-            ambiguous += 1
-            continue
-        compared += 1
-        if query_base != reference_base:
-            mismatches += 1
-    if compared == 0:
+    columns = []
+    qi = ri = 0
+    for length, operation in re.findall(r"(\d+)([=XID])", cigar):
+        for _ in range(int(length)):
+            qbase = query[qi] if operation != "D" else "-"
+            rbase = reference[ri] if operation != "I" else "-"
+            columns.append((qbase, rbase))
+            qi += operation != "D"
+            ri += operation != "I"
+    if qi != len(query) or ri != len(reference):
+        raise ValueError("Edlib returned an invalid alignment path")
+    paired = [i for i, (q, r) in enumerate(columns) if q != "-" and r != "-"]
+    if not paired:
         return None
+    first, last = paired[0], paired[-1]
+    compared = mismatches = gaps = 0
+    for qbase, rbase in columns[first:last + 1]:
+        if qbase == "-" or rbase == "-":
+            gaps += 1
+        elif qbase in BASES and rbase in BASES:
+            compared += 1
+            mismatches += qbase != rbase
+    if not compared:
+        return None
+    ambiguous = sum(q not in BASES and q != "-" for q, _ in columns)
+    ambiguous += sum(r not in BASES and r != "-" for _, r in columns)
     distance = mismatches / compared
+    reference_bases = sum(base in BASES for base in reference)
     return {
         "identity": 1 - distance,
         "distance": distance,
         "compared_bases": compared,
         "ambiguous_bases": ambiguous,
-        "offset": offset,
+        "mismatches": mismatches,
+        "gaps": gaps,
+        "comparable_fraction": compared / reference_bases if reference_bases else 0,
     }
 
 
 def assign(sample_id, consensus, references):
-    best = None
+    candidates = []
     for ref_header, ref_sequence in references:
         metrics = compare_sequences(consensus, ref_sequence)
         if metrics is None:
@@ -291,62 +257,58 @@ def assign(sample_id, consensus, references):
             **header_metadata(ref_header),
             **metrics,
         }
-        if best is None or candidate["distance"] < best["distance"]:
-            best = candidate
+        candidates.append(candidate)
 
-    if best is None:
-        return {
+    if not candidates:
+        return dict.fromkeys(FIELDNAMES, "") | {
             "sample_id": sample_id,
-            "best_reference": "",
             "genotype": "unassigned",
             "lineage": "unassigned",
             "source": "unknown",
-            "identity": "",
-            "distance": "",
             "compared_bases": 0,
-            "ambiguous_bases": len(consensus),
+            "ambiguous_bases": sum(base not in BASES for base in consensus.upper()),
+            "mismatches": 0,
+            "gaps": 0,
+            "comparable_fraction": "0.000000",
             "status": "failed",
             "note": "No comparable A/C/G/T bases against genotype references",
         }
 
-    genotype = best.get("genotype", "unclassified")
-    lineage = best.get("lineage", "unclassified")
-    reference_source = best.get("source", "unknown")
-    source = sample_source_from_nearest(reference_source, best["distance"])
-    status = "assigned" if genotype != "unclassified" else "nearest_reference_only"
-    note = ""
-    if len(references) == 1:
-        note = "Only one genotype reference was available; assignment is nearest-reference only"
-    if reference_source == "vaccine" and source != "vaccine":
-        note = "; ".join(
-            item
-            for item in [
-                note,
-                (
-                    "Nearest reference is vaccine-labeled, but distance exceeds "
-                    f"vaccine-like threshold ({MAX_VACCINE_LIKE_DISTANCE:.3f}); "
-                    "sample source reported as wild"
-                ),
-            ]
-            if item
-        )
-    if source == "unknown":
-        note = "; ".join(
-            item for item in [note, "Nearest reference has no wild/vaccine source label"] if item
-        )
+    candidates.sort(key=lambda c: (-c["identity"], -c["compared_bases"], c["reference_id"]))
+    best = candidates[0]
+    genotype = best["genotype"]
+    other = next((c for c in candidates if c["genotype"] != genotype), None)
+    margin = best["identity"] - other["identity"] if other else None
+    tied = other is not None and margin == 0
+    notes = ["Genotype is inferred from nearest reference; lineage and sample source are unvalidated"]
+    if not other:
+        notes.append("No second distinct genotype available for margin")
+    if tied:
+        notes.append("Identity tie between distinct genotypes")
+    if best["source"] == "vaccine":
+        notes.append("Nearest reference is vaccine-labeled; sample origin cannot be inferred from proximity")
 
     return {
         "sample_id": sample_id,
         "best_reference": best["reference_id"],
-        "genotype": genotype,
-        "lineage": lineage,
-        "source": source,
+        "genotype": "ambiguous" if tied else genotype,
+        "lineage": "unassigned",
+        "source": "unknown",
         "identity": f"{best['identity']:.6f}",
         "distance": f"{best['distance']:.6f}",
         "compared_bases": best["compared_bases"],
         "ambiguous_bases": best["ambiguous_bases"],
-        "status": status,
-        "note": note,
+        "status": "ambiguous" if tied else "nearest_reference_only",
+        "note": "; ".join(notes),
+        "mismatches": best["mismatches"],
+        "gaps": best["gaps"],
+        "comparable_fraction": f"{best['comparable_fraction']:.6f}",
+        "identity_margin": f"{margin:.6f}" if margin is not None else "",
+        "second_genotype": other["genotype"] if other else "",
+        "second_genotype_identity": f"{other['identity']:.6f}" if other else "",
+        "nearest_reference_lineage": best["lineage"],
+        "nearest_reference_source": best["source"],
+        "lineage_status": "nearest_reference_only",
     }
 
 

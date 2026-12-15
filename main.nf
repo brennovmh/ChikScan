@@ -30,7 +30,7 @@ workflow {
           --skip_alignment  Skip BWA-MEM alignment and BAM processing
           --skip_coverage   Skip per-base depth and coverage summary
           --skip_consensus  Skip variant calling and consensus FASTA generation
-          --skip_genotyping  Skip nearest-reference genotype/lineage assignment
+          --skip_genotyping  Skip nearest-reference genotype comparison
           --skip_phylogeny   Skip batch distance tree generation
           --skip_report      Skip final batch HTML/PDF report
           --min_consensus_depth  Minimum depth for unmasked consensus bases

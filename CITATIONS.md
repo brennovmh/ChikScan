@@ -24,6 +24,10 @@ Please cite ChikScan and the core tools used by the workflow.
 
 ## Alignment, BAM Processing, and Variant Calling
 
+- Šošić M, Šikić M. Edlib: a C/C++ library for fast, exact sequence alignment
+  using edit distance. *Bioinformatics*. 2017;33(9):1394-1395.
+  doi:10.1093/bioinformatics/btw753.
+
 - Li H, Durbin R. Fast and accurate short read alignment with Burrows-Wheeler
   transform. *Bioinformatics*. 2009;25(14):1754-1760.
   doi:10.1093/bioinformatics/btp324.

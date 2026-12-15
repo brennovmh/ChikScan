@@ -2,8 +2,8 @@ process GENOTYPE {
     tag "$meta.id"
     label 'process_low'
 
-    conda "python=3.12"
-    container "python:3.12"
+    conda "${moduleDir}/environment.yml"
+    container "quay.io/biocontainers/python-edlib@sha256:9f7740ffd35fc3e9d8bcf4620318bb2f6acf7dbe233fed409d738a33b772fa2b"
 
     publishDir "${params.outdir}/${meta.id}/genotyping", mode: params.publish_dir_mode
 
@@ -26,6 +26,7 @@ process GENOTYPE {
     cat > versions.yml <<-END_VERSIONS
     "${task.process}":
         python: \$(python3 --version | sed 's/Python //g')
+        edlib: 1.3.9.post1
     END_VERSIONS
     """
 }

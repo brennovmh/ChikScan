@@ -23,7 +23,7 @@ samplesheet
   -> call variants and generate masked consensus FASTA
   -> write per-sample mapping/coverage/consensus/variant summary CSV
   -> aggregate per-sample summaries into a batch sample summary CSV
-  -> assign nearest-reference genotype/lineage and wild/vaccine source
+  -> compare consensus to genotype references with Edlib and report nearest-reference genotype
   -> build batch consensus distance tree with wild/vaccine labels
   -> render batch HTML/PDF report
 ```
@@ -42,7 +42,7 @@ FASTQ
   -> consensus FASTA
   -> nucleotide variants and readable variant CSV table
   -> amino-acid variants for CDS-overlapping changes
-  -> curated genotype/lineage and wild/vaccine assignment
+  -> nearest-reference genotype, aligned identity, and separate reference annotations
   -> phylogenetic tree and visualization with wild/vaccine labels
   -> sample and batch PDF/HTML reports with plots
 ```

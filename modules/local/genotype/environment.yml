@@ -1,0 +1,8 @@
+name: chikscan-genotype
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12.12
+  - pip=25.3
+  - pip:
+      - edlib==1.3.9.post1

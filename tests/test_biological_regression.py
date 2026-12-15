@@ -73,7 +73,8 @@ def test_wild_and_vaccine_assignment(tmpdir):
         str(tmpdir / "wild.csv"),
     ])
     wild = read_one_csv(tmpdir / "wild.csv")
-    assert wild["source"] == "wild"
+    assert wild["source"] == "unknown"
+    assert wild["nearest_reference_source"] == "wild"
     assert wild["best_reference"] == "wild_ref"
 
     run([
@@ -89,7 +90,8 @@ def test_wild_and_vaccine_assignment(tmpdir):
         str(tmpdir / "vaccine.csv"),
     ])
     vaccine = read_one_csv(tmpdir / "vaccine.csv")
-    assert vaccine["source"] == "vaccine"
+    assert vaccine["source"] == "unknown"
+    assert vaccine["nearest_reference_source"] == "vaccine"
     assert vaccine["best_reference"] == "vaccine_ref"
 
 
@@ -114,8 +116,8 @@ def test_vaccine_reference_proximity_does_not_make_sample_vaccine(tmpdir):
     ])
     row = read_one_csv(tmpdir / "field_sample.csv")
     assert row["best_reference"] == "vaccine_ref"
-    assert row["source"] == "wild"
-    assert "distance exceeds vaccine-like threshold" in row["note"]
+    assert row["source"] == "unknown"
+    assert "sample origin cannot be inferred" in row["note"]
 
 
 def test_invalid_headers_fail(tmpdir):
@@ -207,8 +209,9 @@ def test_dataset_style_headers_assign_genotype(tmpdir):
     ])
     row = read_one_csv(tmpdir / "sample.csv")
     assert row["genotype"] == "ECSA"
-    assert row["lineage"] == "KP164569"
-    assert row["source"] == "wild"
+    assert row["lineage"] == "unassigned"
+    assert row["nearest_reference_lineage"] == "KP164569"
+    assert row["source"] == "unknown"
 
 
 def test_lr2006_opy1_reference_is_vaccine_labeled(tmpdir):
