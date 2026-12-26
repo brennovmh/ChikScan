@@ -40,16 +40,16 @@ def write(path, content):
     return path
 
 
-def test_wild_and_vaccine_assignment(tmpdir):
+def test_wild_and_vaccine_assignment(tmp_path):
     refs = write(
-        tmpdir / "refs.fasta",
+        tmp_path / "refs.fasta",
         ">wild_ref|genotype=ECSA|lineage=wild_test|source=wild\n"
         "ACGTACGTACGT\n"
         ">vaccine_ref|genotype=Asian|lineage=vaccine_test|source=vaccine\n"
         "TTTTACGTACGT\n",
     )
-    wild_consensus = write(tmpdir / "wild.fasta", ">wild_sample\nACGTACGTACGT\n")
-    vaccine_consensus = write(tmpdir / "vaccine.fasta", ">vaccine_sample\nTTTTACGTACGT\n")
+    wild_consensus = write(tmp_path / "wild.fasta", ">wild_sample\nACGTACGTACGT\n")
+    vaccine_consensus = write(tmp_path / "vaccine.fasta", ">vaccine_sample\nTTTTACGTACGT\n")
 
     run([
         "python3",
@@ -57,7 +57,7 @@ def test_wild_and_vaccine_assignment(tmpdir):
         "--fasta",
         str(refs),
         "--output",
-        str(tmpdir / "validated.csv"),
+        str(tmp_path / "validated.csv"),
     ])
 
     run([
@@ -70,9 +70,9 @@ def test_wild_and_vaccine_assignment(tmpdir):
         "--references",
         str(refs),
         "--output",
-        str(tmpdir / "wild.csv"),
+        str(tmp_path / "wild.csv"),
     ])
-    wild = read_one_csv(tmpdir / "wild.csv")
+    wild = read_one_csv(tmp_path / "wild.csv")
     assert wild["source"] == "unknown"
     assert wild["nearest_reference_source"] == "wild"
     assert wild["best_reference"] == "wild_ref"
@@ -87,21 +87,21 @@ def test_wild_and_vaccine_assignment(tmpdir):
         "--references",
         str(refs),
         "--output",
-        str(tmpdir / "vaccine.csv"),
+        str(tmp_path / "vaccine.csv"),
     ])
-    vaccine = read_one_csv(tmpdir / "vaccine.csv")
+    vaccine = read_one_csv(tmp_path / "vaccine.csv")
     assert vaccine["source"] == "unknown"
     assert vaccine["nearest_reference_source"] == "vaccine"
     assert vaccine["best_reference"] == "vaccine_ref"
 
 
-def test_vaccine_reference_proximity_does_not_make_sample_vaccine(tmpdir):
+def test_vaccine_reference_proximity_does_not_make_sample_vaccine(tmp_path):
     refs = write(
-        tmpdir / "refs.fasta",
+        tmp_path / "refs.fasta",
         ">vaccine_ref|genotype=ECSA|lineage=vaccine_test|source=vaccine\n"
         "ACGTACGTACGT\n",
     )
-    consensus = write(tmpdir / "field_sample.fasta", ">field_sample\nACGTACGTTCGT\n")
+    consensus = write(tmp_path / "field_sample.fasta", ">field_sample\nACGTACGTTCGT\n")
     run([
         "python3",
         "bin/assign_chikv_genotype.py",
@@ -112,21 +112,21 @@ def test_vaccine_reference_proximity_does_not_make_sample_vaccine(tmpdir):
         "--references",
         str(refs),
         "--output",
-        str(tmpdir / "field_sample.csv"),
+        str(tmp_path / "field_sample.csv"),
     ])
-    row = read_one_csv(tmpdir / "field_sample.csv")
+    row = read_one_csv(tmp_path / "field_sample.csv")
     assert row["best_reference"] == "vaccine_ref"
     assert row["source"] == "unknown"
     assert "sample origin cannot be inferred" in row["note"]
 
 
-def test_invalid_headers_fail(tmpdir):
+def test_invalid_headers_fail(tmp_path):
     invalid_source = write(
-        tmpdir / "invalid_source.fasta",
+        tmp_path / "invalid_source.fasta",
         ">bad|genotype=ECSA|lineage=x|source=laboratory\nACGT\n",
     )
     missing_source = write(
-        tmpdir / "missing_source.fasta",
+        tmp_path / "missing_source.fasta",
         ">bad|genotype=ECSA|lineage=x\nACGT\n",
     )
 
@@ -137,7 +137,7 @@ def test_invalid_headers_fail(tmpdir):
             "--fasta",
             str(invalid_source),
             "--output",
-            str(tmpdir / "invalid.csv"),
+            str(tmp_path / "invalid.csv"),
         ],
         expect_success=False,
     )
@@ -148,18 +148,18 @@ def test_invalid_headers_fail(tmpdir):
             "--fasta",
             str(missing_source),
             "--output",
-            str(tmpdir / "missing.csv"),
+            str(tmp_path / "missing.csv"),
         ],
         expect_success=False,
     )
 
 
-def test_no_comparable_bases(tmpdir):
+def test_no_comparable_bases(tmp_path):
     refs = write(
-        tmpdir / "refs.fasta",
+        tmp_path / "refs.fasta",
         ">wild_ref|genotype=ECSA|lineage=wild_test|source=wild\nACGTACGT\n",
     )
-    consensus = write(tmpdir / "ambiguous.fasta", ">ambiguous\nNNNNNNNN\n")
+    consensus = write(tmp_path / "ambiguous.fasta", ">ambiguous\nNNNNNNNN\n")
     run([
         "python3",
         "bin/assign_chikv_genotype.py",
@@ -170,30 +170,30 @@ def test_no_comparable_bases(tmpdir):
         "--references",
         str(refs),
         "--output",
-        str(tmpdir / "ambiguous.csv"),
+        str(tmp_path / "ambiguous.csv"),
     ])
-    row = read_one_csv(tmpdir / "ambiguous.csv")
+    row = read_one_csv(tmp_path / "ambiguous.csv")
     assert row["status"] == "failed"
     assert row["source"] == "unknown"
     assert row["compared_bases"] == "0"
 
 
-def test_dataset_style_headers_assign_genotype(tmpdir):
+def test_dataset_style_headers_assign_genotype(tmp_path):
     refs = write(
-        tmpdir / "refs.fasta",
+        tmp_path / "refs.fasta",
         ">KP164569|Homo_sapiens|Brazil_Feira_de_Santana-BA|28-Aug-2014\n"
         "ACGTACGTACGT\n"
         ">KY575569|Homo_sapiens|USA|2014\n"
         "TTTTACGTACGT\n",
     )
-    consensus = write(tmpdir / "sample.fasta", ">sample\nACGTACGTACGT\n")
+    consensus = write(tmp_path / "sample.fasta", ">sample\nACGTACGTACGT\n")
     run([
         "python3",
         "bin/validate_genotype_references.py",
         "--fasta",
         str(refs),
         "--output",
-        str(tmpdir / "validated.csv"),
+        str(tmp_path / "validated.csv"),
     ])
     run([
         "python3",
@@ -205,17 +205,17 @@ def test_dataset_style_headers_assign_genotype(tmpdir):
         "--references",
         str(refs),
         "--output",
-        str(tmpdir / "sample.csv"),
+        str(tmp_path / "sample.csv"),
     ])
-    row = read_one_csv(tmpdir / "sample.csv")
+    row = read_one_csv(tmp_path / "sample.csv")
     assert row["genotype"] == "ECSA"
     assert row["lineage"] == "unassigned"
     assert row["nearest_reference_lineage"] == "KP164569"
     assert row["source"] == "unknown"
 
 
-def test_lr2006_opy1_reference_is_vaccine_labeled(tmpdir):
-    validated = tmpdir / "validated.csv"
+def test_lr2006_opy1_reference_is_vaccine_labeled(tmp_path):
+    validated = tmp_path / "validated.csv"
     run([
         "python3",
         "bin/validate_genotype_references.py",
@@ -228,22 +228,22 @@ def test_lr2006_opy1_reference_is_vaccine_labeled(tmpdir):
         rows = {row["reference_id"]: row for row in csv.DictReader(handle)}
     assert rows["DQ443544.2"]["source"] == "vaccine"
 
-    bare_reference = write(tmpdir / "bare_reference.fasta", ">DQ443544.2\nACGTACGTACGT\n")
+    bare_reference = write(tmp_path / "bare_reference.fasta", ">DQ443544.2\nACGTACGTACGT\n")
     run([
         "python3",
         "bin/build_chikv_phylogeny.py",
         "--reference",
         str(bare_reference),
         "--alignment",
-        str(tmpdir / "alignment.fasta"),
+        str(tmp_path / "alignment.fasta"),
         "--distances",
-        str(tmpdir / "distances.csv"),
+        str(tmp_path / "distances.csv"),
         "--metadata",
-        str(tmpdir / "metadata.csv"),
+        str(tmp_path / "metadata.csv"),
         "--tree",
-        str(tmpdir / "tree.nwk"),
+        str(tmp_path / "tree.nwk"),
     ])
-    with open(tmpdir / "metadata.csv", newline="") as handle:
+    with open(tmp_path / "metadata.csv", newline="") as handle:
         phylogeny_rows = list(csv.DictReader(handle))
     assert phylogeny_rows[0]["genotype"] == "ECSA"
     assert phylogeny_rows[0]["lineage"] == "IOL_LR2006_OPY1"
@@ -251,13 +251,13 @@ def test_lr2006_opy1_reference_is_vaccine_labeled(tmpdir):
     assert phylogeny_rows[0]["tree_label"] == "DQ443544.2__source-vaccine"
 
 
-def test_phylogeny_does_not_mark_divergent_sample_as_vaccine(tmpdir):
+def test_phylogeny_does_not_mark_divergent_sample_as_vaccine(tmp_path):
     refs = write(
-        tmpdir / "refs.fasta",
+        tmp_path / "refs.fasta",
         ">vaccine_ref|genotype=ECSA|lineage=vaccine_test|source=vaccine\n"
         "ACGTACGTACGT\n",
     )
-    consensus = write(tmpdir / "field_sample.fasta", ">field_sample\nACGTACGTTCGT\n")
+    consensus = write(tmp_path / "field_sample.fasta", ">field_sample\nACGTACGTTCGT\n")
     run([
         "python3",
         "bin/build_chikv_phylogeny.py",
@@ -266,15 +266,15 @@ def test_phylogeny_does_not_mark_divergent_sample_as_vaccine(tmpdir):
         "--reference",
         str(refs),
         "--alignment",
-        str(tmpdir / "alignment.fasta"),
+        str(tmp_path / "alignment.fasta"),
         "--distances",
-        str(tmpdir / "distances.csv"),
+        str(tmp_path / "distances.csv"),
         "--metadata",
-        str(tmpdir / "metadata.csv"),
+        str(tmp_path / "metadata.csv"),
         "--tree",
-        str(tmpdir / "tree.nwk"),
+        str(tmp_path / "tree.nwk"),
     ])
-    with open(tmpdir / "metadata.csv", newline="") as handle:
+    with open(tmp_path / "metadata.csv", newline="") as handle:
         rows = {row["record_id"]: row for row in csv.DictReader(handle)}
     assert rows["vaccine_ref"]["source"] == "vaccine"
     assert rows["field_sample"]["nearest_reference"] == "vaccine_ref"
@@ -282,8 +282,8 @@ def test_phylogeny_does_not_mark_divergent_sample_as_vaccine(tmpdir):
     assert rows["field_sample"]["tree_label"] == "field_sample__source-wild"
 
 
-def test_default_phylogeny_dataset_contains_vaccine_reference_and_input_sample(tmpdir):
-    consensus = write(tmpdir / "input_sample.fasta", ">input_sample\nATGGATTCTGTG\n")
+def test_default_phylogeny_dataset_contains_vaccine_reference_and_input_sample(tmp_path):
+    consensus = write(tmp_path / "input_sample.fasta", ">input_sample\nATGGATTCTGTG\n")
     run([
         "python3",
         "bin/build_chikv_phylogeny.py",
@@ -292,15 +292,15 @@ def test_default_phylogeny_dataset_contains_vaccine_reference_and_input_sample(t
         "--reference",
         "assets/reference/chikv_phylogeny_dataset.fasta",
         "--alignment",
-        str(tmpdir / "alignment.fasta"),
+        str(tmp_path / "alignment.fasta"),
         "--distances",
-        str(tmpdir / "distances.csv"),
+        str(tmp_path / "distances.csv"),
         "--metadata",
-        str(tmpdir / "metadata.csv"),
+        str(tmp_path / "metadata.csv"),
         "--tree",
-        str(tmpdir / "tree.nwk"),
+        str(tmp_path / "tree.nwk"),
     ])
-    with open(tmpdir / "metadata.csv", newline="") as handle:
+    with open(tmp_path / "metadata.csv", newline="") as handle:
         rows = list(csv.DictReader(handle))
     by_record = {row["record_id"]: row for row in rows}
     assert by_record["DQ443544.2"]["role"] == "reference"
@@ -309,25 +309,25 @@ def test_default_phylogeny_dataset_contains_vaccine_reference_and_input_sample(t
     assert len([row for row in rows if row["role"] == "reference"]) > 60
 
 
-def test_report_hides_lineage_column(tmpdir):
+def test_report_hides_lineage_column(tmp_path):
     sample_summary = write(
-        tmpdir / "summary.csv",
+        tmp_path / "summary.csv",
         "sample_id,genome_breadth_1x,genome_breadth_10x,genome_mean_depth,consensus_n_fraction\n"
         "sample,0.95,0.90,100,0.01\n",
     )
     genotype = write(
-        tmpdir / "genotype.csv",
+        tmp_path / "genotype.csv",
         "sample_id,best_reference,genotype,lineage,source,identity,distance,compared_bases,ambiguous_bases,status,note\n"
         "sample,KP164569,ECSA,KP164569,wild,0.99,0.01,100,0,assigned,\n",
     )
     metadata = write(
-        tmpdir / "metadata.csv",
+        tmp_path / "metadata.csv",
         "tree_label,record_id,role,genotype,lineage,source,nearest_reference,nearest_distance,compared_bases\n"
         "sample__source-wild,sample,sample,ECSA,KP164569,wild,KP164569,0.01,100\n",
     )
-    tree = write(tmpdir / "tree.nwk", "sample__source-wild:0.000000;\n")
-    html = tmpdir / "report.html"
-    pdf = tmpdir / "report.pdf"
+    tree = write(tmp_path / "tree.nwk", "sample__source-wild:0.000000;\n")
+    html = tmp_path / "report.html"
+    pdf = tmp_path / "report.pdf"
     run([
         "python3",
         "bin/render_chikscan_report.py",
@@ -349,31 +349,31 @@ def test_report_hides_lineage_column(tmpdir):
     assert "| wild | ECSA | KP164569" not in content
 
 
-def test_html_phylogeny_highlights_samples_and_vaccine_references(tmpdir):
+def test_html_phylogeny_highlights_samples_and_vaccine_references(tmp_path):
     sample_summary = write(
-        tmpdir / "summary.csv",
+        tmp_path / "summary.csv",
         "sample_id,genome_breadth_1x,genome_breadth_10x,genome_mean_depth,consensus_n_fraction\n"
         "run_sample,0.95,0.90,100,0.01\n"
         "filtered_sample,0.50,0.40,5,0.20\n",
     )
     genotype = write(
-        tmpdir / "genotype.csv",
+        tmp_path / "genotype.csv",
         "sample_id,best_reference,genotype,lineage,source,identity,distance,compared_bases,ambiguous_bases,status,note\n"
         "run_sample,DQ443544.2,ECSA,IOL_LR2006_OPY1,vaccine,0.99,0.01,100,0,assigned,\n"
         "filtered_sample,DQ443544.2,ECSA,IOL_LR2006_OPY1,vaccine,0.80,0.20,100,0,assigned,\n",
     )
     metadata = write(
-        tmpdir / "metadata.csv",
+        tmp_path / "metadata.csv",
         "tree_label,record_id,role,genotype,lineage,source,nearest_reference,nearest_distance,compared_bases\n"
         "DQ443544.2__source-vaccine,DQ443544.2,reference,ECSA,IOL_LR2006_OPY1,vaccine,DQ443544.2,0.000000,12\n"
         "run_sample__source-wild,run_sample,sample,ECSA,IOL_LR2006_OPY1,wild,DQ443544.2,0.010000,12\n",
     )
     tree = write(
-        tmpdir / "tree.nwk",
+        tmp_path / "tree.nwk",
         "(DQ443544.2__source-vaccine:0.000000,run_sample__source-wild:0.010000):0.000000;\n",
     )
-    html = tmpdir / "report.html"
-    pdf = tmpdir / "report.pdf"
+    html = tmp_path / "report.html"
+    pdf = tmp_path / "report.pdf"
     run([
         "python3",
         "bin/render_chikscan_report.py",
@@ -401,25 +401,25 @@ def test_html_phylogeny_highlights_samples_and_vaccine_references(tmpdir):
     assert "--min_phylogeny_depth" in content
 
 
-def test_pdf_keeps_long_sample_ids(tmpdir):
+def test_pdf_keeps_long_sample_ids(tmp_path):
     long_sample = "SAMPLE_WITH_A_VERY_LONG_IDENTIFIER_RUN_20260622_BATCH_ABC123456789"
     sample_summary = write(
-        tmpdir / "summary.csv",
+        tmp_path / "summary.csv",
         "sample_id,genome_breadth_1x,genome_breadth_10x,genome_mean_depth,consensus_n_fraction\n"
         f"{long_sample},0.95,0.90,100,0.01\n",
     )
     genotype = write(
-        tmpdir / "genotype.csv",
+        tmp_path / "genotype.csv",
         "sample_id,best_reference,genotype,lineage,source,identity,distance,compared_bases,ambiguous_bases,status,note\n"
         f"{long_sample},KP164569,ECSA,KP164569,wild,0.99,0.01,100,0,assigned,\n",
     )
     gene_rows = write(
-        tmpdir / "gene.csv",
+        tmp_path / "gene.csv",
         "sample_id,seqid,feature_type,feature_id,feature_name,product,start,end,breadth_1x,breadth_10x,mean_depth,min_depth\n"
         f"{long_sample},NC_004162.2,gene,E1,E1,E1,1,100,1.0,0.9,100,80\n",
     )
-    html = tmpdir / "report.html"
-    pdf = tmpdir / "report.pdf"
+    html = tmp_path / "report.html"
+    pdf = tmp_path / "report.pdf"
     run([
         "python3",
         "bin/render_chikscan_report.py",
@@ -439,13 +439,13 @@ def test_pdf_keeps_long_sample_ids(tmpdir):
     assert long_sample[:31] + "..." not in content
 
 
-def test_reference_selection_can_allow_no_match(tmpdir):
-    refs = write(tmpdir / "refs.fasta", ">ref\nACGTACGTACGTACGTACGTACGTACGTACGT\n")
+def test_reference_selection_can_allow_no_match(tmp_path):
+    refs = write(tmp_path / "refs.fasta", ">ref\nACGTACGTACGTACGTACGTACGTACGTACGT\n")
     reads = write(
-        tmpdir / "reads.fastq",
+        tmp_path / "reads.fastq",
         "@read1\nTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\n+\nFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n",
     )
-    selected = tmpdir / "selected.fasta"
+    selected = tmp_path / "selected.fasta"
 
     run(
         [
@@ -460,7 +460,7 @@ def test_reference_selection_can_allow_no_match(tmpdir):
             "--selected-fasta",
             str(selected),
             "--output",
-            str(tmpdir / "strict.csv"),
+            str(tmp_path / "strict.csv"),
             "--kmer-size",
             "15",
         ],
@@ -478,12 +478,12 @@ def test_reference_selection_can_allow_no_match(tmpdir):
         "--selected-fasta",
         str(selected),
         "--output",
-        str(tmpdir / "allowed.csv"),
+        str(tmp_path / "allowed.csv"),
         "--kmer-size",
         "15",
         "--allow-no-match",
     ])
-    row = read_one_csv(tmpdir / "allowed.csv")
+    row = read_one_csv(tmp_path / "allowed.csv")
     assert row["selected"] == "false"
     assert row["score"] == "0"
     assert selected.exists()
@@ -491,13 +491,13 @@ def test_reference_selection_can_allow_no_match(tmpdir):
 
 def main():
     with tempfile.TemporaryDirectory() as directory:
-        tmpdir = Path(directory)
-        test_wild_and_vaccine_assignment(tmpdir)
-        test_invalid_headers_fail(tmpdir)
-        test_no_comparable_bases(tmpdir)
-        test_dataset_style_headers_assign_genotype(tmpdir)
-        test_report_hides_lineage_column(tmpdir)
-        test_reference_selection_can_allow_no_match(tmpdir)
+        tmp_path = Path(directory)
+        test_wild_and_vaccine_assignment(tmp_path)
+        test_invalid_headers_fail(tmp_path)
+        test_no_comparable_bases(tmp_path)
+        test_dataset_style_headers_assign_genotype(tmp_path)
+        test_report_hides_lineage_column(tmp_path)
+        test_reference_selection_can_allow_no_match(tmp_path)
     print("Biological regression tests passed")
 
 

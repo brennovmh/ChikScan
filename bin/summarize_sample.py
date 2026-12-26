@@ -3,6 +3,7 @@
 import argparse
 import csv
 import gzip
+import re
 import sys
 
 
@@ -22,39 +23,56 @@ def read_single_csv_row(path):
 
 
 def parse_flagstat(path):
-    metrics = {
-        "reads_total": "",
-        "reads_primary": "",
-        "reads_mapped": "",
-        "reads_mapped_pct": "",
-        "reads_properly_paired": "",
-        "reads_properly_paired_pct": "",
-    }
-
+    # Match the complete flagstat label. Substring matching confuses "primary"
+    # with "primary duplicates" in samtools 1.20.
+    labels = {}
+    pattern = re.compile(r"^(\d+) \+ (\d+) (.+?)(?: \([^)]*\))?$")
     with open(path) as handle:
-        for line in handle:
+        for number, line in enumerate(handle, start=1):
             line = line.strip()
             if not line:
                 continue
-            count = line.split(" + ", 1)[0]
-            if " in total " in line:
-                metrics["reads_total"] = count
-            elif " primary" in line and "primary mapped" not in line:
-                metrics["reads_primary"] = count
-            elif " mapped (" in line and "primary mapped" not in line:
-                metrics["reads_mapped"] = count
-                metrics["reads_mapped_pct"] = percent_from_flagstat(line)
-            elif " properly paired " in line:
-                metrics["reads_properly_paired"] = count
-                metrics["reads_properly_paired_pct"] = percent_from_flagstat(line)
-
+            match = pattern.fullmatch(line)
+            if not match:
+                raise ValueError(f"{path}:{number}: invalid flagstat line: {line}")
+            passed, failed, label = match.groups()
+            if label not in {"in total", "primary", "secondary", "supplementary", "mapped", "primary mapped", "paired in sequencing", "properly paired"}:
+                continue
+            if label in labels:
+                raise ValueError(f"{path}:{number}: duplicate flagstat label: {label}")
+            labels[label] = int(passed) + int(failed)
+    for required in ("in total", "secondary", "supplementary", "mapped"):
+        if required not in labels:
+            raise ValueError(f"{path}: missing flagstat label: {required}")
+    total = labels["in total"]
+    secondary = labels["secondary"]
+    supplementary = labels["supplementary"]
+    mapped = labels["mapped"]
+    primary = labels.get("primary", total - secondary - supplementary)
+    primary_mapped = labels.get("primary mapped", mapped - secondary - supplementary)
+    if min(primary, primary_mapped) < 0 or primary_mapped > primary or primary + secondary + supplementary != total:
+        raise ValueError(f"{path}: inconsistent flagstat primary/secondary/supplementary counts")
+    paired = labels.get("paired in sequencing", 0)
+    proper = labels.get("properly paired", 0)
+    if proper > paired:
+        raise ValueError(f"{path}: properly paired exceeds paired in sequencing")
+    metrics = {
+        "reads_total": total,
+        "alignment_records_total": total,
+        "reads_primary": primary,
+        "reads_mapped": mapped,
+        "reads_mapped_pct": f"{100 * mapped / total:.2f}" if total else "",
+        "reads_properly_paired": proper,
+        "reads_properly_paired_pct": f"{100 * proper / paired:.2f}" if paired else "",
+        "reads_primary_mapped": primary_mapped,
+        "reads_primary_mapped_pct": f"{100 * primary_mapped / primary:.2f}" if primary else "",
+        "reads_secondary": secondary,
+        "reads_supplementary": supplementary,
+        "reads_paired_in_sequencing": paired,
+        "alignment_records_unmapped": total - mapped,
+        "primary_count_source": "flagstat" if "primary" in labels else "derived",
+    }
     return metrics
-
-
-def percent_from_flagstat(line):
-    if "(" not in line or "%" not in line:
-        return ""
-    return line.split("(", 1)[1].split("%", 1)[0]
 
 
 def parse_idxstats(path):
@@ -82,6 +100,7 @@ def parse_idxstats(path):
             reference_count += 1
             reference_bases += length
             mapped_reference_reads += mapped
+            unmapped_reads += unmapped
 
     return {
         "reference_count": reference_count,
@@ -146,8 +165,8 @@ def parse_consensus(path):
 
 
 def parse_low_coverage_bed(path):
-    intervals = 0
-    bases = 0
+    rows = 0
+    by_chromosome = {}
     with open(path) as handle:
         for line_number, line in enumerate(handle, start=1):
             line = line.strip()
@@ -158,11 +177,26 @@ def parse_low_coverage_bed(path):
                 raise ValueError(f"{path}:{line_number}: BED row has fewer than 3 columns")
             start = int(fields[1])
             end = int(fields[2])
-            intervals += 1
-            bases += max(0, end - start)
+            if start < 0 or end < start:
+                raise ValueError(f"{path}:{line_number}: invalid BED interval")
+            rows += 1
+            if end > start:
+                by_chromosome.setdefault(fields[0], []).append((start, end))
+    intervals = bases = 0
+    for chromosome_intervals in by_chromosome.values():
+        current_end = -1
+        for start, end in sorted(chromosome_intervals):
+            if start > current_end:
+                intervals += 1
+                bases += end - start
+                current_end = end
+            elif end > current_end:
+                bases += end - current_end
+                current_end = end
     return {
         "low_coverage_intervals": intervals,
         "low_coverage_bases": bases,
+        "low_coverage_bed_rows": rows,
     }
 
 
@@ -241,6 +275,15 @@ def main():
         "low_coverage_intervals",
         "low_coverage_bases",
         "variant_records",
+        "reads_primary_mapped",
+        "reads_primary_mapped_pct",
+        "reads_secondary",
+        "reads_supplementary",
+        "reads_paired_in_sequencing",
+        "alignment_records_unmapped",
+        "primary_count_source",
+        "low_coverage_bed_rows",
+        "alignment_records_total",
     ]
 
     with open(args.output, "w", newline="") as handle:

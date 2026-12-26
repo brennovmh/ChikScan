@@ -262,7 +262,6 @@ def summary_cards(sample_rows, genotype_rows, alerts):
         ("Samples", str(len(sample_rows))),
         ("Wild-like", str(counts["wild"])),
         ("Source unknown", str(counts["unknown"])),
-        ("Unknown", str(counts["unknown"])),
         ("Alerts", str(len(alerts))),
     ]
     return (
@@ -705,6 +704,7 @@ def write_html(output, sample_rows, genotype_rows, tree, phylogeny_rows, gene_ro
     <div class="figure-wrap">{coverage_section(sample_rows, gene_rows)}</div>
 
     <h2>Sample Summary</h2>
+    <p class="section-note">reads_total and reads_mapped count alignment records, including secondary and supplementary alignments. reads_primary counts one primary record per processed read. Properly paired percentage uses paired read segments as its denominator; it is not applicable to single-end data. Low-coverage intervals are merged contiguous regions.</p>
     {html_table(sample_rows)}
 
     <h2>Genotyping</h2>
@@ -847,7 +847,6 @@ def build_pdf_pages(sample_rows, genotype_rows, gene_rows, alerts, findings, gen
         ("Samples", len(sample_rows), "#0f766e"),
         ("Wild-like", counts["wild"], SOURCE_COLORS["wild"]),
         ("Source unknown", counts["unknown"], SOURCE_COLORS["unknown"]),
-        ("Unknown", counts["unknown"], SOURCE_COLORS["unknown"]),
         ("Alerts", len(alerts), "#ba3a20" if alerts else "#52606d"),
     ]
     card_width = 96
@@ -866,6 +865,7 @@ def build_pdf_pages(sample_rows, genotype_rows, gene_rows, alerts, findings, gen
         paragraph(f"- {len(findings) - 5} additional interpretation note(s) omitted from this compact PDF.", color="#5f6f7f")
 
     heading("Sample Results")
+    paragraph("CSV reads_total/mapped count alignment records; reads_primary excludes secondary and supplementary records.", max_chars=84)
     genotype_lookup = genotype_by_sample(genotype_rows)
     current.append(pdf_rect(40, y - 17, 532, 19, "#e7f1f2"))
     headers = [("Sample", 44), ("Source", 238), ("Genotype", 306), ("Genome 1x", 382), ("Genome 10x", 454), ("Mean", 526)]
