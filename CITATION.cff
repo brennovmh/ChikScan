@@ -21,6 +21,8 @@ authors:
     name-suffix: "Júnior"
     affiliation: "Laboratório Central de Saúde Pública do Distrito Federal (LACEN-DF), Brasília, Brazil; Hospital da Criança de Brasília José Alencar (HCB), Brasília, Brazil"
 version: "0.2.1"
+date-released: 2026-12-29
+doi: "10.5281/zenodo.25766626"
 repository-code: "https://github.com/brennovmh/ChikScan"
 license: MIT
 keywords:

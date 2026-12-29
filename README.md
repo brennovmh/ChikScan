@@ -6,6 +6,7 @@
   <a href="https://www.nextflow.io/docs/latest/dsl2.html"><img alt="Nextflow DSL2" src="https://img.shields.io/badge/Nextflow-DSL2-236E6E"></a>
   <a href="CHANGELOG.md"><img alt="Version 0.2.1" src="https://img.shields.io/badge/version-0.2.1-355C7D"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-4B5563"></a>
+  <a href="https://doi.org/10.5281/zenodo.25766625"><img alt="Zenodo DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.25766625.svg"></a>
   <a href="https://www.docker.com/"><img alt="Docker profile available" src="https://img.shields.io/badge/profile-Docker-2F6FA8"></a>
 </p>
 
@@ -132,6 +133,6 @@ Version 0.2.1 is a documentation and release-metadata update to v0.2.0. The vali
 
 ## Citation and license
 
-Cite the archived ChikScan software version when available and the relevant underlying tools listed in [CITATIONS.md](CITATIONS.md). Software citation metadata is in [CITATION.cff](CITATION.cff). No DOI is claimed here.
+Cite the archived software version used in your analysis and the relevant underlying tools listed in [CITATIONS.md](CITATIONS.md). ChikScan v0.2.1 is archived at Zenodo ([version DOI: 10.5281/zenodo.25766626](https://doi.org/10.5281/zenodo.25766626)). The [concept DOI: 10.5281/zenodo.25766625](https://doi.org/10.5281/zenodo.25766625) identifies the project across releases. Machine-readable citation metadata is available in [CITATION.cff](CITATION.cff).
 
 ChikScan is distributed under the [MIT license](LICENSE). Source data and third-party tools retain their own terms; see [Reference panels](docs/reference_panel.md). For contributions, open an issue describing the problem and its scientific scope, then submit a focused pull request with tests or a reproducible example. Changes to reference panels, C1, or interpretation criteria require separately documented scientific validation.
