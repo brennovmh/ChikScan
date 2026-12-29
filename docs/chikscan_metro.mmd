@@ -1,98 +1,54 @@
-%%metro title: ChikScan
-%%metro style: light
-%%metro logo: assets/report/chikscan_logo.png
-%%metro line: main | Core CHIKV analysis | #1b9e77
-%%metro line: qc | Read QC | #2b6cb0
-%%metro line: reference | Reference panel | #b7791f
-%%metro line: variants | Variants | #c53030
-%%metro line: interpretation | Interpretation | #6b46c1
-%%metro line: reporting | Reporting | #434190
-%%metro legend: br
-
-graph LR
-
-subgraph input [Input]
-    samplesheet[Samplesheet]
-    reads[FASTQ reads]
-    references[CHIKV references]
-end
-
-subgraph setup [Setup and QC]
-    validate_samplesheet[Validate samplesheet]
-    merge_fastq[Merge lanes]
-    fastqc_pre[FastQC raw]
-    fastp[fastp trim/filter]
-    fastqc_post[FastQC trimmed]
-    multiqc[MultiQC]
-    validate_reference[Validate reference panel]
-    validate_genotype[Validate genotype references]
-end
-
-subgraph mapping [Mapping]
-    select_reference[Select best reference]
-    bwa[BWA-MEM]
-    bam_stats[Sorted BAM + stats]
-end
-
-subgraph coverage [Coverage and consensus]
-    depth[Per-base depth]
-    gene_coverage[Gene/domain coverage]
-    consensus_fasta[Masked consensus]
-end
-
-subgraph variants [Variants]
-    variant_table[Nucleotide variants]
-    aa_mutations[Amino-acid mutations]
-end
-
-subgraph interpretation [Interpretation]
-    genotype[Nearest-reference genotype]
-    phylogeny[Batch phylogeny]
-end
-
-subgraph reports [Reports]
-    sample_summary[Sample summary]
-    batch_summary[Batch summary]
-    final_report[HTML/PDF report]
-    outputs[Results directory]
-end
-
-samplesheet -->|main| validate_samplesheet
-reads -->|main| validate_samplesheet
-validate_samplesheet -->|main| merge_fastq
-merge_fastq -->|main| fastp
-fastp -->|main| select_reference
-select_reference -->|main| bwa
-bwa -->|main| bam_stats
-bam_stats -->|main| depth
-depth -->|main| consensus_fasta
-consensus_fasta -->|main| genotype
-genotype -->|main| phylogeny
-phylogeny -->|main| final_report
-final_report -->|main| outputs
-
-reads -->|qc| fastqc_pre
-merge_fastq -->|qc| fastqc_pre
-fastqc_pre -->|qc| fastp
-fastp -->|qc| fastqc_post
-fastqc_post -->|qc| multiqc
-multiqc -->|qc| outputs
-
-references -->|reference| validate_reference
-references -->|reference| validate_genotype
-validate_reference -->|reference| select_reference
-
-consensus_fasta -->|variants| variant_table
-variant_table -->|variants| aa_mutations
-aa_mutations -->|variants| sample_summary
-
-consensus_fasta -->|interpretation| genotype
-consensus_fasta -->|interpretation| phylogeny
-phylogeny -->|interpretation| final_report
-
-depth -->|reporting| gene_coverage
-gene_coverage -->|reporting| sample_summary
-consensus_fasta -->|reporting| sample_summary
-sample_summary -->|reporting| batch_summary
-batch_summary -->|reporting| final_report
-final_report -->|reporting| outputs
+%% ChikScan v0.2.0 metro map — editable topology source for chikscan_metro.svg
+%% Read each arrow as a Nextflow data dependency; branches may run concurrently.
+%% Optional: FastQC, fastp, MultiQC, reference validation, alignment, coverage,
+%% consensus, genotyping, phylogeny and final reporting have skip flags.
+%% GFF-dependent: gene/domain coverage and amino-acid annotations.
+%% PHYLOGENY also receives genotype CSVs for metadata; neither C1 nor the
+%% exploratory completeness screens are genotype classifiers or tree filters.
+flowchart LR
+  S((Samplesheet + FASTQ)) --> V((Validate samplesheet)) --> M((Merge lanes))
+  M --> F((fastp))
+  M --> Q0((FastQC raw))
+  F --> Q1((FastQC trimmed))
+  Q0 --> MQ((MultiQC))
+  Q1 --> MQ
+  F --> MQ
+  R((Mapping FASTA/GFF)) --> RV((Validate reference panel)) --> K((k-mer select reference))
+  F --> K --> B((BWA-MEM)) --> BS((SAMtools BAM + stats)) --> D((SAMtools depth))
+  D --> GC((Gene/domain coverage))
+  D --> VC((bcftools variants + masked consensus))
+  BS --> VC
+  K --> VC
+  VC --> VT((Variant table))
+  VC --> AA((Amino-acid annotations))
+  RV --> GC
+  RV --> AA
+  GR((Genotype FASTA)) --> GV((Validate genotype references)) --> E((Edlib comparison))
+  VC --> E --> C((C1 evidence screen)) --> RG((Reportable genotype))
+  PR((Phylogeny dataset)) --> P((Batch UPGMA distance tree))
+  VC --> P
+  D -->|mean-depth inclusion| P
+  E -->|genotype CSV metadata| P
+  BS --> SS((Sample summary))
+  D --> SS
+  GC --> SS
+  VC --> SS
+  SS --> BT((Batch summary))
+  BT --> H((HTML/PDF reports))
+  GC --> H
+  E --> H
+  P --> H
+  classDef qc fill:#fff,stroke:#2873a8,stroke-width:3px,color:#12314a;
+  classDef mapping fill:#fff,stroke:#247667,stroke-width:3px,color:#12314a;
+  classDef variants fill:#fff,stroke:#bd583e,stroke-width:3px,color:#12314a;
+  classDef genotype fill:#fff,stroke:#7657a6,stroke-width:3px,color:#12314a;
+  classDef phylogeny fill:#fff,stroke:#697541,stroke-width:3px,color:#12314a;
+  classDef reports fill:#fff,stroke:#455e8f,stroke-width:3px,color:#12314a;
+  classDef reference fill:#fff,stroke:#a86f26,stroke-width:3px,color:#12314a;
+  class S,V,M,F,Q0,Q1,MQ qc;
+  class K,B,BS,D,GC mapping;
+  class VC,VT,AA variants;
+  class E,C,RG genotype;
+  class P phylogeny;
+  class SS,BT,H reports;
+  class R,RV,GR,GV,PR reference;
