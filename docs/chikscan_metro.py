@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Publication-oriented ChikScan workflow schematic (v0.2.0).
+"""Generate ChikScan's continuous metro-map diagram.
 
-Generate a vector SVG, a vector PDF and a 600-dpi PNG by running
+The schematic summarizes the default Nextflow DSL2 workflow (v0.2.0).
+Shared track = shared processing; colored branches = parallel analyses.
+It is a conceptual process map, not a literal Nextflow execution DAG.
+The visual approach is inspired by nf-core's workflow-schematic convention;
+all geometry and labels are specific to ChikScan.
+Requires matplotlib >= 3.6; no input data or network access.
+
     python docs/chikscan_metro.py
-Requires Matplotlib >= 3.6. No sequencing data or network access is needed.
-The drawing summarises workflows/chikscan.nf; it is not a full execution DAG.
 """
 from argparse import ArgumentParser
 from pathlib import Path
@@ -12,197 +16,241 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
-from matplotlib.patches import Circle, FancyArrowPatch
 from matplotlib import rcParams
+from matplotlib.path import Path as MplPath
+from matplotlib.patches import Circle, PathPatch, FancyBboxPatch, FancyArrowPatch
 
-# Dimensions in millimetres; sized for a two-column manuscript figure.
-WIDTH, HEIGHT = 190, 160
-INK = "#20252B"
-MUTED = "#565D64"
-RULE = "#CFD5D9"
-BLUE = "#27658A"
-TEAL = "#258177"
-ORANGE = "#B76822"
-PURPLE = "#72518D"
-GREY = "#505C66"
+W, H = 270, 130
+INK = "#252B2C"
+MUTED = "#505A5C"
+PANEL = "#F4F5F4"
+READ = "#277E78"
+MAP = "#2B6285"
+COVERAGE = "#31866A"
+VARIANT = "#BC661E"
+GENOTYPE = "#775498"
+TREE = "#4C718C"
+REPORT = "#606B70"
 
 rcParams.update({
     "font.family": ["Liberation Sans", "DejaVu Sans", "sans-serif"],
-    "font.size": 8.1,
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
     "svg.fonttype": "none",
-    "svg.hashsalt": "chikscan-metro-v020",
+    "svg.hashsalt": "chikscan-metro-continuous",
     "savefig.facecolor": "white",
+    "font.size": 9,
 })
 
 
+def rounded_path(points, radius=2.7):
+    """Smooth bends without moving line endpoints or station coordinates."""
+    import numpy as np
+    p = [np.array(z, dtype=float) for z in points]
+    vertices, codes = [p[0]], [MplPath.MOVETO]
+    for i in range(1, len(p) - 1):
+        u, v = p[i - 1] - p[i], p[i + 1] - p[i]
+        a, b = np.linalg.norm(u), np.linalg.norm(v)
+        if not a or not b:
+            continue
+        r = min(radius, a / 3, b / 3)
+        vertices.extend([p[i] + r * u / a, p[i], p[i] + r * v / b])
+        codes.extend([MplPath.LINETO, MplPath.CURVE3, MplPath.CURVE3])
+    vertices.append(p[-1])
+    codes.append(MplPath.LINETO)
+    return MplPath(vertices, codes)
+
+
 def draw():
-    fig = plt.figure(figsize=(WIDTH / 25.4, HEIGHT / 25.4), facecolor="white")
+    fig = plt.figure(figsize=(W / 25.4, H / 25.4), facecolor="white")
     ax = fig.add_axes([0, 0, 1, 1])
-    ax.set_xlim(0, WIDTH)
-    ax.set_ylim(0, HEIGHT)
-    ax.set_aspect("equal")
+    ax.set(xlim=(0, W), ylim=(0, H), aspect="equal")
     ax.axis("off")
 
-    def text(x, y, value, *, size=8.1, weight="normal", color=INK,
-             ha="center", va="center", **kwargs):
-        return ax.text(x, y, value, fontsize=size, fontweight=weight,
-                       color=color, ha=ha, va=va, linespacing=1.16,
-                       zorder=5, **kwargs)
+    def txt(x, y, s, *, size=9, weight="normal", color=INK,
+            ha="center", va="center", **kwargs):
+        return ax.text(x, y, s, fontsize=size, fontweight=weight,
+                       color=color, ha=ha, va=va, linespacing=1.12,
+                       zorder=7, **kwargs)
 
-    def path(points, color, lw=1.55, ls="-"):
-        x, y = zip(*points)
-        ax.add_line(Line2D(x, y, color=color, lw=lw, linestyle=ls,
-                           solid_capstyle="round", solid_joinstyle="round",
-                           dash_capstyle="round", zorder=1))
+    def band(x0, x1, title, bottom=8):
+        ax.add_patch(FancyBboxPatch((x0, bottom), x1 - x0, 116-bottom,
+                                   boxstyle="round,pad=0,rounding_size=1.5",
+                                   facecolor=PANEL, edgecolor="none",
+                                   zorder=0))
+        txt((x0+x1)/2, 121.1, title, size=10.0, weight="bold")
 
-    def arrow(x1, y1, x2, y2, color, *, lw=1.55):
-        ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2), arrowstyle="-|>",
-                                    color=color, mutation_scale=6,
-                                    lw=lw, shrinkA=0, shrinkB=0, zorder=2))
+    def rail(points, color, *, lw=3.1, radius=2.7, style="-", z=2):
+        ax.add_patch(PathPatch(rounded_path(points, radius), facecolor="none",
+                               edgecolor=color, lw=lw, capstyle="round",
+                               joinstyle="round", linestyle=style, zorder=z))
 
-    def station(x, y, color, terminal=False):
-        ax.add_patch(Circle((x, y), 0.98, facecolor=color if terminal else "white",
-                            edgecolor=color, lw=1.35, zorder=4))
+    def arrow(a, b, color, lw=1.8):
+        ax.add_patch(FancyArrowPatch(a,b,arrowstyle="-|>", color=color,
+                                    mutation_scale=9, lw=lw, shrinkA=0,
+                                    shrinkB=0, zorder=4))
 
-    def title(letter, title, y):
-        text(4, y, letter, size=12, weight="bold", ha="left")
-        text(11, y, title, size=10.7, weight="bold", ha="left")
+    def stop(x, y, color, kind="process"):
+        if kind == "input" or kind == "output":
+            radius, fill, edge, lw = 1.65, color, color, 0.8
+        elif kind == "join":
+            radius, fill, edge, lw = 0.95, color, color, .7
+        else:
+            radius, fill, edge, lw = 1.58, "white", INK, 1.3
+        ax.add_patch(Circle((x,y), radius, facecolor=fill,
+                            edgecolor=edge, lw=lw, zorder=6))
 
-    def rule(y):
-        path([(4, y), (186, y)], RULE, lw=0.50)
+    def label(x,y,tool,detail=None,*,side="below",ha="center",size=9):
+        d=1 if side=="above" else -1
+        va="bottom" if d==1 else "top"
+        if detail and d==1:
+            txt(x,y+2.8,detail,size=7.8,color=MUTED,va=va,ha=ha)
+            txt(x,y+6.0,tool,size=size,weight="bold",va=va,ha=ha)
+        else:
+            txt(x,y+d*2.8,tool,size=size,weight="bold",va=va,ha=ha)
+            if detail:
+                txt(x,y-6.3,detail,size=7.8,color=MUTED,va="top",ha=ha)
 
-    def line_route(y, xs, names, color, *, labels_above=True,
-                   last_terminal=True, start_terminal=True, emphasis=()):
-        """Use an open station for a process and a filled terminal for data."""
-        path([(xs[0], y), (xs[-1], y)], color)
-        for i, (x, name) in enumerate(zip(xs, names)):
-            station(x, y, color, terminal=(i == 0 and start_terminal) or
-                    (i == len(xs) - 1 and last_terminal))
-            text(x, y + 2.7 if labels_above else y - 2.7, name,
-                 weight="bold" if i in emphasis else "normal",
-                 va="bottom" if labels_above else "top")
-        # One directional cue per gap, not arrowheads at every station.
-        for x1, x2 in zip(xs, xs[1:]):
-            mid = (x1 + x2) / 2
-            arrow(mid - 1.3, y, mid + 1.3, y, color)
+    # Light stage fields; the map itself is continuous across them.
+    band(3,67,"Read preparation",bottom=48)
+    band(69,132,"Reference-guided mapping",bottom=48)
+    band(134,160,"Reconstruction",bottom=48)
+    band(162,230,"Genome analysis")
+    band(232,267,"Batch reporting")
 
-    title("a", "Read processing and genome reconstruction", 155)
-    xs = [12, 32, 52, 72, 94, 115, 136, 157, 177]
-    y = 120
-    # Trimmed reads flow to reference selection and then the mapping backbone.
-    path([(xs[0], y), (xs[3], y)], TEAL)
-    path([(xs[3], y), (xs[7], y)], BLUE)
-    path([(xs[7], y), (xs[8], y)], ORANGE)
-    names = ["FASTQ +\nsample sheet", "Validate\nsample sheet", "Merge\nlanes",
-             "fastp\nTrimming", "k-mer\nselection", "BWA-MEM\nAlignment",
-             "SAMtools\nBAM + stats", "SAMtools\nDepth", "bcftools\nMasked\nconsensus + VCF"]
-    colors = [TEAL] * 4 + [BLUE] * 4 + [ORANGE]
-    for i, (x, name, color) in enumerate(zip(xs, names, colors)):
-        station(x, y, color, terminal=(i == 0))
-        text(x, y - 2.7, name, va="top", size=8.0)
-        if i:
-            mid = (xs[i-1] + x) / 2
-            arrow(mid - 1.2, y, mid + 1.2, y, color)
+    # Shared backbone. Mapping and genome calling are not alternative routes.
+    y=66
+    rail([(10,y),(59,y)], READ)
+    rail([(59,y),(127,y)], MAP)
+    rail([(127,y),(148,y),(158,y)], VARIANT)
+    for x,c,k in [(10,READ,"input"),(26,READ,"process"),(42,READ,"process"),
+                  (59,READ,"process"),(79,MAP,"process"),(96,MAP,"process"),
+                  (112,MAP,"process"),(127,MAP,"process"),(148,VARIANT,"process")]:
+        stop(x,y,c,k)
+    label(10,y,"FASTQ","sample sheet",size=8.5)
+    label(26,y,"Validate","input",size=8.5)
+    label(42,y,"Merge","lanes",size=8.5)
+    label(59,y,"fastp","trimming",size=8.5)
+    label(79,y,"k-mer","selection",size=8.5)
+    label(96,y,"BWA-MEM","alignment",size=8.5)
+    label(112,y,"SAMtools","BAM + stats",side="above",size=8.5)
+    label(127,y,"SAMtools","depth",size=8.5)
+    label(145.5,y,"bcftools","masked\nconsensus + VCF",size=8.5)
+    arrow((66,y),(71,y),MAP)
+    
+    # Independent FastQC analyses; QC artefacts are collected by MultiQC.
+    rail([(42,y),(42,101)], READ, lw=2)
+    rail([(59,y),(59,101),(19,101)], READ, lw=2)
+    stop(42,101,READ,"join")
+    for x in (42,59):
+        stop(x,87,READ)
+    stop(19,101,READ,"output")
+    label(19,101,"MultiQC","fastp + versions",side="below",size=8.5)
+    txt(38.7,89.0,"FastQC",ha="right",size=8.5,weight="bold")
+    txt(38.7,85.1,"raw reads",ha="right",size=7.8,color=MUTED)
+    txt(55.7,89.0,"FastQC",ha="right",size=8.5,weight="bold")
+    txt(55.7,85.1,"trimmed",ha="right",size=7.8,color=MUTED)
+    arrow((29,101),(23,101),READ,lw=1.5)
 
-    # Independent QC branches and a report collection rail.
-    # Fastp JSON/HTML and software versions also enter MultiQC (labelled).
-    path([(52, y), (52, 136), (52, 145), (18, 145)], TEAL, lw=1.1)
-    path([(72, y), (72, 136), (72, 145), (52, 145)], TEAL, lw=1.1)
-    arrow(52, 129, 52, 132, TEAL, lw=1.1)
-    arrow(72, 129, 72, 132, TEAL, lw=1.1)
-    station(52, 136, TEAL)
-    station(72, 136, TEAL)
-    station(18, 145, TEAL, terminal=True)
-    arrow(29, 145, 24, 145, TEAL, lw=1.1)
-    text(48.5, 136, "FastQC\nraw", ha="right")
-    text(75.5, 136, "FastQC\ntrimmed", ha="left")
-    text(18, 141.7, "MultiQC", weight="bold", va="top")
-    text(18, 136.8, "+ fastp reports\n+ software versions", size=7.3, color=MUTED, va="top")
+    # Mapping reference input. GFF feeds annotation modules where required.
+    rail([(121,104),(100,104),(82,104),(79,101),(79,y)], MAP,lw=2.0)
+    stop(121,104,MAP,"input")
+    stop(100,104,MAP)
+    label(121,104,"FASTA / GFF",side="above",size=8.5)
+    label(100,104,"Validate","references",side="below",size=8.5)
+    arrow((79,81),(79,73),MAP,lw=1.5)
 
-    # The mapping FASTA is prepared independently of the read path.
-    path([(169, 143), (123, 143), (94, 143), (94, y)], BLUE, lw=1.1)
-    station(169, 143, BLUE, terminal=True)
-    station(123, 143, BLUE)
-    arrow(151, 143, 147, 143, BLUE, lw=1.1)
-    arrow(94, 130, 94, 125, BLUE, lw=1.1)
-    text(169, 146, "Mapping FASTA\n+ optional GFF", va="bottom")
-    text(123, 146, "Validate\nreference panel", va="bottom")
-    text(145, 135.0, "Selected FASTA, BAM and depth\nfeed consensus generation.",
-         color=MUTED, size=7.5)
+    # Depth supplies a distinct coverage route.
+    rail([(127,y),(139,78),(160,99),(181,99),(220,99)], COVERAGE)
+    stop(181,99,COVERAGE)
+    stop(220,99,COVERAGE,"output")
+    label(181,99,"Gene coverage","GFF required",side="above",size=9)
+    label(220,99,"Coverage","CSV",side="above",size=8.6)
 
-    rule(106.6)
-    title("b", "Genome analysis and interpretation", 102.6)
-    # Group related processes rather than duplicate intermediate channels.
-    # First column uses the outputs produced in panel a (and panel inputs).
-    line_route(88, [15, 83, 175],
-               ["Depth + GFF", "Gene / domain coverage", "Coverage tables"],
-               BLUE, emphasis=(2,))
+    # Variant outputs are siblings. Both originate from the bcftools VCF.
+    rail([(158,y),(171,79),(181,79),(220,79)], VARIANT)
+    stop(181,79,VARIANT)
+    stop(220,79,VARIANT,"output")
+    label(181,79,"Variant table",side="above",size=9)
+    label(220,79,"Nucleotide","variants",side="above",size=8.5)
+    rail([(158,y),(181,y),(220,y)], VARIANT)
+    stop(181,y,VARIANT)
+    stop(220,y,VARIANT,"output")
+    label(181,y,"AA annotation","FASTA + GFF",side="above",size=9)
+    label(220,y,"Protein","changes",side="above",size=8.5)
 
-    # Variant table and amino-acid annotations are siblings, not sequential.
-    yv = 74
-    path([(15, yv), (46, yv), (51, yv+3), (175, yv+3)], ORANGE)
-    path([(46, yv), (51, yv-3), (175, yv-3)], ORANGE)
-    station(15, yv, ORANGE, terminal=True)
-    text(15, yv+2.8, "VCF", va="bottom")
-    station(83, yv+3, ORANGE)
-    station(83, yv-3, ORANGE)
-    station(175, yv+3, ORANGE, terminal=True)
-    station(175, yv-3, ORANGE, terminal=True)
-    text(83, yv+5.4, "Variant tabulation", va="bottom")
-    text(83, yv-5.4, "Amino-acid annotation*", va="top")
-    text(175, yv+5.4, "Nucleotide variants", weight="bold", va="bottom")
-    text(175, yv-5.4, "Protein changes", weight="bold", va="top")
-    arrow(116, yv+3, 120, yv+3, ORANGE)
-    arrow(116, yv-3, 120, yv-3, ORANGE)
+    # Consensus genotyping; raw classification is retained when C1 fails.
+    rail([(158,y),(173,51),(181,51),(203,51),(220,51)], GENOTYPE)
+    stop(181,51,GENOTYPE)
+    stop(203,51,GENOTYPE)
+    stop(220,51,GENOTYPE,"output")
+    label(181,51,"Edlib","genotype panel",side="below",size=9)
+    label(203,51,"C1","evidence screen",side="below",size=9)
+    label(220,51,"Genotype","raw + reportable",side="above",size=8.5)
+    
+    # The tree uses a separate mean-depth screen, not C1.
+    rail([(158,y),(158,40),(170,28),(181,28),(203,28),(220,28)], TREE)
+    stop(181,28,TREE)
+    stop(203,28,TREE)
+    stop(220,28,TREE,"output")
+    label(181,28,"Mean depth","inclusion filter",side="above",size=9)
+    label(203,28,"UPGMA","reference panel",side="above",size=9)
+    label(220,28,"Tree","metadata",side="above",size=8.5)
 
-    line_route(54.5, [15, 65, 120, 175],
-               ["Consensus +\ngenotype panel", "Edlib\nNearest reference",
-                "C1 evidence\nscreen", "Raw + reportable\ngenotype"],
-               PURPLE, emphasis=(3,))
-    text(120, 51.3, "Evidence sufficiency, not probability", size=7.2,
-         color=MUTED, va="top")
+    # Sample summaries use BAM stats, depth, gene coverage, consensus and VCF.
+    # Avoid implying that final reporting consumes variant/AA CSVs directly.
+    rail([(110,16),(172,16),(190,16),(215,16),(242,16)], REPORT,lw=2.8)
+    stop(110,16,REPORT,"input")
+    stop(172,16,REPORT)
+    stop(215,16,REPORT)
+    label(110,16,"BAM, depth, coverage","consensus + VCF",side="above",size=8.4)
+    label(172,16,"Sample summary",side="below",size=8.5)
+    label(215,16,"Batch summary",side="below",size=8.5)
 
-    line_route(38.5, [15, 65, 120, 175],
-               ["Consensus +\nmean depth", "Mean-depth\ninclusion",
-                "UPGMA\n+ reference panel", "Distance tree\n+ metadata"],
-               GREY, emphasis=(3,))
-    text(120, 35.3, "Genotype CSV used for metadata", size=7.2,
-         color=MUTED, va="top")
+    # Shared report collector: only the outputs actually used by FINAL_REPORT.
+    rail([(220,99),(238,99),(243,94),(243,20),(247,16),(260,16)],
+         REPORT,lw=2.4)
+    rail([(220,51),(243,51)],REPORT,lw=2.4)
+    rail([(220,28),(243,28)],REPORT,lw=2.4)
+    rail([(242,16),(260,16)], REPORT,lw=2.4)
+    for yy in (51,28):
+        stop(243,yy,REPORT,"join")
+    stop(260,16,REPORT,"output")
+    arrow((243,42),(243,36),REPORT,lw=1.5)
+    label(264,16,"HTML / PDF","reports",side="above",ha="right",size=9)
 
-    rule(30)
-    title("c", "Batch synthesis", 25.5)
-    line_route(12, [22, 70, 119, 175],
-               ["BAM stats, depth,\ncoverage, consensus + VCF", "Sample\nsummary",
-                "Batch\nsummary", "HTML / PDF\nreports"],
-               GREY, emphasis=(3,))
-    text(175, 8.7, "+ genotypes, tree, gene coverage", color=MUTED,
-         va="top", ha="right", size=7.2)
-    text(4, 3.1, "*Requires selected mapping FASTA and compatible GFF. "
-         "Optional modules shown; see the workflow for skip flags.",
-         ha="left", color=MUTED, size=6.9)
-
+    # Route key, separate from the data path. Color supplements direct labels.
+    txt(5,42.4,"Analysis routes",weight="bold",size=9.3,ha="left")
+    for x,yy,c,name in [
+        (6,35,READ,"Read preparation / QC"), (6,27,MAP,"Read mapping"),
+        (6,19,COVERAGE,"Coverage"), (6,11,VARIANT,"Consensus / variants"),
+        (53,35,GENOTYPE,"Genotype evidence"), (53,27,TREE,"Distance tree"),
+        (53,19,REPORT,"Batch reporting"),
+    ]:
+        rail([(x,yy),(x+6,yy)],c,lw=2.5)
+        txt(x+8,yy,name,ha="left",size=8.2)
+    txt(5,3.2,"Filled station: data / output  |  Open station: process  |  "
+        "Default workflow; optional modules shown. Routes summarize dependencies, not schedule.",
+        size=7.6,color=MUTED,ha="left")
     return fig
 
 
 def main():
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--outdir", type=Path, default=Path(__file__).resolve().parent)
-    parser.add_argument("--formats", nargs="+", choices=["svg", "pdf", "png"],
-                        default=["svg", "pdf", "png"])
-    args = parser.parse_args()
-    args.outdir.mkdir(parents=True, exist_ok=True)
-    fig = draw()
+    parser=ArgumentParser(description=__doc__)
+    parser.add_argument("--outdir",type=Path,default=Path(__file__).resolve().parent)
+    parser.add_argument("--formats",nargs="+",choices=["svg","pdf","png"],
+                        default=["svg","pdf","png"])
+    args=parser.parse_args()
+    args.outdir.mkdir(parents=True,exist_ok=True)
+    fig=draw()
     for fmt in args.formats:
-        metadata = {"Date": None, "Title": "ChikScan v0.2.0 workflow",
-                    "Description": "Schematic of read processing, genome reconstruction, parallel genome analyses and batch reporting."} if fmt == "svg" else (
-            {"CreationDate": None, "ModDate": None} if fmt == "pdf" else {})
-        fig.savefig(args.outdir / f"chikscan_metro.{fmt}", dpi=600,
-                    metadata=metadata)
+        metadata=({"Date":None,"Title":"ChikScan v0.2.0 workflow metro map",
+                   "Description":"A continuous schematic of ChikScan's default workflow."}
+                  if fmt=="svg" else
+                  {"CreationDate":None,"ModDate":None} if fmt=="pdf" else {})
+        fig.savefig(args.outdir/f"chikscan_metro.{fmt}",dpi=600,metadata=metadata)
     plt.close(fig)
 
 
-if __name__ == "__main__":
+if __name__=="__main__":
     main()

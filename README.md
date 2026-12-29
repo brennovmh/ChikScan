@@ -21,7 +21,7 @@
 
 [Vector SVG](docs/chikscan_metro.svg) · [Publication PDF](docs/chikscan_metro.pdf) · [Python figure source](docs/chikscan_metro.py) · [Detailed dependency graph](docs/chikscan_metro.mmd).
 
-The schematic groups read processing, reference-guided reconstruction, genome analyses and batch reporting. The routes summarize data dependencies rather than execution order; independent branches can run concurrently. Genotype reference validation precedes Edlib comparison. C1 assesses evidence sufficiency without changing the raw prediction; mean depth, not C1 or completeness guidance, governs inclusion in the descriptive batch UPGMA tree. The figure can also be exported at 600 dpi with `python docs/chikscan_metro.py` (Matplotlib). See [Architecture](docs/architecture.md) for details.
+The continuous metro map follows the visual convention used by [nf-core workflow schematics](https://nf-co.re/metro_map_gallery), with ChikScan-specific routes and stations for read preparation, reference-guided mapping, reconstruction, genome analysis and batch reporting. The routes summarize data dependencies rather than execution order; independent branches can run concurrently. Genotype reference validation precedes Edlib comparison. C1 assesses evidence sufficiency without changing the raw prediction; mean depth, not C1 or completeness guidance, governs inclusion in the descriptive batch UPGMA tree. The figure can also be exported at 600 dpi with `python docs/chikscan_metro.py` (Matplotlib). See [Architecture](docs/architecture.md) for details.
 
 ## Key features
 
