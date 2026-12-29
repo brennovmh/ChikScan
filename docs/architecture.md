@@ -1,87 +1,22 @@
-# ChikScan Architecture
+# Workflow architecture
 
-ChikScan follows a Nextflow DSL2 structure inspired by nf-core and RSVrecon.
-The first milestone is a clean executable foundation. CHIKV-specific
-interpretation will be added as separate modules with test data.
-
-## Current Workflow
+ChikScan is a Nextflow DSL2 workflow. `main.nf` validates required parameters and invokes `workflows/chikscan.nf`; process definitions live in `modules/local/`. The `nextflow.config` process labels specify local resource requests and profiles select Docker, Conda, Singularity or Apptainer.
 
 ```text
-samplesheet
-  -> validate samplesheet
-  -> group and merge lanes per sample
-  -> FastQC pre-trim
-  -> fastp trimming/filtering
-  -> FastQC post-trim
-  -> MultiQC
-  -> validate reference panel
-  -> select best reference per sample by read k-mer matching
-  -> align reads to reference with BWA-MEM
-  -> sort/index BAM and collect mapping stats
-  -> compute per-base depth and genome coverage summary
-  -> summarize coverage across GFF gene/CDS features
-  -> call variants and generate masked consensus FASTA
-  -> write per-sample mapping/coverage/consensus/variant summary CSV
-  -> aggregate per-sample summaries into a batch sample summary CSV
-  -> compare consensus to genotype references with Edlib and report nearest-reference genotype
-  -> build batch consensus distance tree with wild/vaccine labels
-  -> render batch HTML/PDF report
+samplesheet → validation → merge lanes by sample
+            → FastQC/fastp/MultiQC
+            → reference-panel validation and k-mer reference selection
+            → BWA-MEM alignment → BAM statistics and per-base depth
+            → GFF-based coverage → variants and masked consensus
+            → Edlib nearest-reference prediction → C1 reportability
+            → batch summaries and UPGMA distance tree
+            → HTML/PDF batch reports
 ```
 
-## Target Workflow
+The workflow accepts paired-end reads or a single read file per row. Multiple rows for one sample are grouped before downstream processing. Skipping modules is supported through explicit `--skip_*` flags; downstream prerequisites still matter.
 
-```text
-FASTQ
-  -> QC and trimming
-  -> CHIKV reference-panel screening
-  -> best reference selection
-  -> alignment
-  -> BAM sort/index/stats
-  -> per-base depth and genome coverage
-  -> per-gene coverage
-  -> consensus FASTA
-  -> nucleotide variants and readable variant CSV table
-  -> amino-acid variants for CDS-overlapping changes
-  -> nearest-reference genotype, aligned identity, and separate reference annotations
-  -> phylogenetic tree and visualization with wild/vaccine labels
-  -> sample and batch PDF/HTML reports with plots
-```
+The selected mapping reference is used for alignment, coordinate-based coverage and consensus. The separate genotype panel supplies nearest-reference Edlib comparisons. The batch phylogeny combines sample consensuses with its reference dataset, computes a distance matrix and writes an UPGMA Newick tree. It is not a time-scaled or bootstrap-supported outbreak phylogeny. The tree's descriptive completeness annotations do not control inclusion; mean depth and `--min_phylogeny_depth` do.
 
-## CHIKV Regions for Coverage Reporting
+Per-sample CSVs and batch HTML/PDF reports are rendered from process outputs. The PDF paginates complete sample and coverage highlight tables; the HTML and CSVs carry fuller scientific detail. See [Output specification](output.md), [Genotyping method](genotyping_method.md) and [Phylogenetic interpretation](phylogenetic_interpretation.md).
 
-Coverage reporting currently consumes the selected reference GFF. The bundled
-NC_004162.2 annotation includes broad nonstructural/structural polyproteins and
-projected structural protein-domain rows for Capsid, E3, E2, and E1 so the
-batch report can show E2/E1 coverage explicitly at >=10x.
-
-Future reference annotations should expand this to report whole-genome coverage
-plus gene or region coverage for:
-
-- 5'UTR
-- nsP1
-- nsP2
-- nsP3
-- nsP4
-- C
-- E3
-- E2
-- 6K/TF
-- E1
-- 3'UTR
-
-Coordinates should continue to come from the selected reference GFF rather than
-hard-coded global positions.
-
-## Report Strategy
-
-The current reporting layer consumes batch summary, genotype CSVs, and Newick
-tree output and produces:
-
-- lineage/genotype summary
-- HTML report
-- PDF report
-
-Future report work should add per-sample coverage plots, batch coverage
-heatmaps, richer mutation tables, and rendered tree figures. The implementation
-should remain data-driven so reference annotations, lineage panels, and
-wild/vaccine source labels can be updated without rewriting report logic.
+The bundled GFF drives gene/domain coverage; positions are not hard-coded globally. The four bundled reference assets are listed in [Reference panels](reference_panel.md). Different panels or annotations change interpretation and need independent review.

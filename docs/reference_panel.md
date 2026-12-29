@@ -37,3 +37,7 @@ when public complete sequences or validated local surrogate sequences are
 available. In particular, VLA1553/IXCHIQ is based on LR2006-OPY1 with an nsP3
 deletion, so a validated VLA1553-like reference should be added when available
 for operational use.
+
+## Provenance and redistribution review
+
+The repository contains the accession-labelled mapping FASTA and GFF, a seven-record genotype FASTA, a 67-record phylogeny FASTA, and the 66-record `dataset`. All FASTA records were checked against local accessioned GenBank/RefSeq sequences; the genotype panel and other frozen scientific sequences were not changed. The full per-record evidence, transformations, attribution and rights caveats are in [Sequence provenance](data_provenance.md) and its [TSV inventory](../assets/reference/sequence_provenance.tsv).

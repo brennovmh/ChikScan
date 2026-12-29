@@ -1,7 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
+- Documented per-record GenBank/RefSeq sequence correspondence, observed
+  recrops and data-rights limitations; replaced unverifiable example FASTQs
+  with deterministic, nonclinical reference-derived reads.
+- Added the confirmed software author order and affiliations to CITATION.cff.
+- Paginated PDF sample and E1/E2 coverage tables without dropping rows;
+  repeated column headers and retained all report alerts across pages.
+- Added the frozen C1 genotype evidence-status layer while preserving the
+  Edlib prediction and legacy `genotype` field; added explicit reportable
+  genotype, component pass/fail, and status fields.
+- Updated batch reports and phylogeny metadata to distinguish reportable calls
+  from raw predictions and nearest-reference proximity.
+- Added absolute ACGT completeness and non-filtering 50%/70% task-specific
+  exploratory phylogeny screens; fine intragenotypic adequacy remains
+  unassessed automatically.
+- Added regression and boundary tests for C1 and completeness screens.
 - Replaced fixed-offset genotype identity estimation with Edlib pairwise
   alignment while preserving the previous method as a benchmark baseline.
 - Added comparable-base, mismatch, gap, ambiguity, and between-genotype

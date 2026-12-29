@@ -151,9 +151,13 @@ workflow CHIKSCAN {
                 ch_versions = ch_versions.mix(AA_MUTATIONS.out.versions)
             }
 
+            ch_genotype_results = Channel.value([])
             if (!params.skip_genotyping) {
                 GENOTYPE(BCFTOOLS_CONSENSUS.out.consensus, ch_genotype_references)
                 ch_versions = ch_versions.mix(GENOTYPE.out.versions)
+                ch_genotype_results = GENOTYPE.out.genotype
+                    .map { meta, genotype -> genotype }
+                    .collect()
             }
 
             if (!params.skip_phylogeny) {
@@ -165,7 +169,7 @@ workflow CHIKSCAN {
                     .map { meta, consensus, coverage_summary -> consensus }
                     .collect()
                     .ifEmpty([])
-                PHYLOGENY(ch_phylogeny_consensuses, ch_phylogeny_references)
+                PHYLOGENY(ch_phylogeny_consensuses, ch_phylogeny_references, ch_genotype_results)
                 ch_versions = ch_versions.mix(PHYLOGENY.out.versions)
             }
         }
@@ -194,9 +198,7 @@ workflow CHIKSCAN {
             ch_versions = ch_versions.mix(BATCH_SUMMARY.out.versions)
 
             if (!params.skip_report && !params.skip_genotyping && !params.skip_phylogeny) {
-                ch_report_genotypes = GENOTYPE.out.genotype
-                    .map { meta, genotype -> genotype }
-                    .collect()
+                ch_report_genotypes = ch_genotype_results
                 ch_report_gene_coverages = GENE_COVERAGE.out.gene_coverage
                     .map { meta, gene_coverage -> gene_coverage }
                     .collect()

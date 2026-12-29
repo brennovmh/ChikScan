@@ -5,6 +5,8 @@ import csv
 import re
 import sys
 
+from confidence_rules import phylogenetic_screens
+
 
 SOURCE_ALIASES = {
     "wild": "wild",
@@ -358,11 +360,21 @@ def write_metadata(records, output):
         "record_id",
         "role",
         "genotype",
+        "reportable_genotype",
+        "predicted_genotype",
+        "confidence_status",
+        "nearest_reference_genotype",
+        "nearest_reference_lineage",
         "lineage",
         "source",
         "nearest_reference",
         "nearest_distance",
         "compared_bases",
+        "consensus_acgt_bases",
+        "absolute_acgt_completeness",
+        "phylogeny_screen_50_backbone",
+        "phylogeny_screen_70_broad_group",
+        "fine_intragenotypic_assessment",
     ]
     with open(output, "w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
@@ -425,6 +437,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--consensus", nargs="*", default=[])
     parser.add_argument("--reference")
+    parser.add_argument("--genotype-results", nargs="*", default=[], help="Per-sample C1-enriched genotype CSVs")
     parser.add_argument("--alignment", required=True)
     parser.add_argument("--distances", required=True)
     parser.add_argument("--metadata", required=True)
@@ -433,6 +446,14 @@ def main():
 
     records = []
     references = []
+    confidence_by_sample = {}
+    for result_path in args.genotype_results:
+        with open(result_path, newline="") as handle:
+            for row in csv.DictReader(handle):
+                sample_id = row.get("sample_id", "")
+                if sample_id in confidence_by_sample:
+                    raise ValueError(f"duplicate genotype result for sample {sample_id}")
+                confidence_by_sample[sample_id] = row
     if args.reference:
         for header, sequence in parse_fasta(args.reference):
             metadata = header_metadata(header)
@@ -442,6 +463,11 @@ def main():
                 "id": record_id,
                 "role": "reference",
                 "genotype": metadata["genotype"],
+                "predicted_genotype": metadata["genotype"],
+                "confidence_status": "reference_panel_annotation",
+                "nearest_reference_genotype": metadata["genotype"],
+                "nearest_reference_lineage": metadata["lineage"],
+                "reportable_genotype": metadata["genotype"],
                 "lineage": metadata["lineage"],
                 "source": metadata["source"],
                 "nearest_reference": record_id,
@@ -457,12 +483,30 @@ def main():
             inferred = nearest_reference(sequence, references)
             nearest_sequence = inferred.pop("_nearest_sequence", "")
             offset = inferred.pop("_offset", 0)
+            confidence = confidence_by_sample.get(record_id)
+            if confidence is None:
+                reportable_genotype = "Unassigned"
+                predicted_genotype = "not_run"
+                confidence_status = "not_assessed"
+            else:
+                reportable_genotype = confidence.get("reportable_genotype") or "Unassigned"
+                predicted_genotype = confidence.get("predicted_genotype") or confidence.get("genotype", "")
+                confidence_status = confidence.get("confidence_status") or "not_assessed"
+            screens = phylogenetic_screens(sequence)
             records.append(
                 {
                     "record_id": record_id,
                     "role": "sample",
                     "sequence": project_to_reference(sequence, nearest_sequence, offset),
                     **inferred,
+                    "nearest_reference_genotype": inferred.get("genotype", "unclassified"),
+                    "nearest_reference_lineage": inferred.get("lineage", "unclassified"),
+                    "genotype": reportable_genotype,
+                    "lineage": "unassigned",
+                    "reportable_genotype": reportable_genotype,
+                    "predicted_genotype": predicted_genotype,
+                    "confidence_status": confidence_status,
+                    **screens,
                 }
             )
 

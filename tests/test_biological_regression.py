@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import csv
+import re
 import subprocess
 import sys
 import tempfile
@@ -176,6 +177,48 @@ def test_no_comparable_bases(tmp_path):
     assert row["status"] == "failed"
     assert row["source"] == "unknown"
     assert row["compared_bases"] == "0"
+    assert row["confidence_status"] == "no_assignment"
+    assert row["reportable_genotype"] == "Unassigned"
+
+
+def test_confidence_end_to_end_representative_genotypes_and_incomplete_consensus(tmp_path):
+    base = list("ACGT" * 300)
+    asian = base.copy()
+    west = base.copy()
+    for index in range(0, len(base), 10):
+        asian[index] = {"A": "C", "C": "G", "G": "T", "T": "A"}[asian[index]]
+    for index in range(1, len(base), 10):
+        west[index] = {"A": "G", "C": "T", "G": "A", "T": "C"}[west[index]]
+    references = write(
+        tmp_path / "references.fasta",
+        ">ecsa_ref|genotype=ECSA|lineage=test|source=wild\n" + "".join(base) + "\n"
+        + ">asian_ref|genotype=Asian|lineage=test|source=wild\n" + "".join(asian) + "\n"
+        + ">wa_ref|genotype=West_African|lineage=test|source=wild\n" + "".join(west) + "\n",
+    )
+    cases = {
+        "ecsa_high": "".join(base),
+        "asian_high": "".join(asian),
+        "west_african_high": "".join(west),
+        "incomplete_but_c1_passes": "".join(base[:1100]) + "N" * 100,
+        "low_information": "".join(base[:107]) + "N" * (1200 - 107),
+        "no_assignment": "N" * 1200,
+    }
+    for sample, sequence in cases.items():
+        consensus = write(tmp_path / f"{sample}.fa", f">{sample}\n{sequence}\n")
+        out = tmp_path / f"{sample}.csv"
+        run(["python3", "bin/assign_chikv_genotype.py", "--sample-id", sample,
+             "--consensus", str(consensus), "--references", str(references), "--output", str(out)])
+        row = read_one_csv(out)
+        if sample in {"ecsa_high", "asian_high", "west_african_high", "incomplete_but_c1_passes"}:
+            assert row["confidence_status"] == "criteria_met"
+            assert row["reportable_genotype"] == row["predicted_genotype"]
+        elif sample == "low_information":
+            assert row["confidence_status"] == "insufficient_evidence"
+            assert row["predicted_genotype"] != "unassigned"
+            assert row["reportable_genotype"] == "Unassigned"
+        else:
+            assert row["confidence_status"] == "no_assignment"
+            assert row["reportable_genotype"] == "Unassigned"
 
 
 def test_dataset_style_headers_assign_genotype(tmp_path):
@@ -212,6 +255,9 @@ def test_dataset_style_headers_assign_genotype(tmp_path):
     assert row["lineage"] == "unassigned"
     assert row["nearest_reference_lineage"] == "KP164569"
     assert row["source"] == "unknown"
+    assert row["predicted_genotype"] == "ECSA"
+    assert row["confidence_status"] == "insufficient_evidence"
+    assert row["reportable_genotype"] == "Unassigned"
 
 
 def test_lr2006_opy1_reference_is_vaccine_labeled(tmp_path):
@@ -306,7 +352,47 @@ def test_default_phylogeny_dataset_contains_vaccine_reference_and_input_sample(t
     assert by_record["DQ443544.2"]["role"] == "reference"
     assert by_record["DQ443544.2"]["source"] == "vaccine"
     assert by_record["input_sample"]["role"] == "sample"
+    assert by_record["input_sample"]["genotype"] == "Unassigned"
+    assert by_record["input_sample"]["phylogeny_screen_50_backbone"] in {"meets_exploratory_screen", "below_exploratory_screen"}
+    assert by_record["input_sample"]["fine_intragenotypic_assessment"] == "not_assessed_automatically"
     assert len([row for row in rows if row["role"] == "reference"]) > 60
+
+
+def test_phylogeny_keeps_low_completeness_sample_in_tree(tmp_path):
+    consensus = write(tmp_path / "low.fasta", ">low_sample\n" + "A" * 20 + "N" * 80 + "\n")
+    reference = write(tmp_path / "ref.fasta", ">ref|genotype=ECSA|source=wild\n" + "A" * 100 + "\n")
+    run([
+        "python3", "bin/build_chikv_phylogeny.py", "--consensus", str(consensus),
+        "--reference", str(reference), "--alignment", str(tmp_path / "a.fa"),
+        "--distances", str(tmp_path / "d.csv"), "--metadata", str(tmp_path / "m.csv"),
+        "--tree", str(tmp_path / "t.nwk"),
+    ])
+    with open(tmp_path / "m.csv", newline="") as handle:
+        rows = {row["record_id"]: row for row in csv.DictReader(handle)}
+    assert rows["low_sample"]["genotype"] == "Unassigned"
+    assert rows["low_sample"]["phylogeny_screen_50_backbone"] == "below_exploratory_screen"
+    assert "low_sample" in (tmp_path / "t.nwk").read_text()
+
+
+def test_phylogeny_uses_reportable_genotype_metadata_without_filtering_sample(tmp_path):
+    sequence = "ACGT" * 300
+    consensus = write(tmp_path / "sample.fasta", f">sample\n{sequence}\n")
+    reference = write(tmp_path / "ref.fasta", f">ref|genotype=ECSA|source=wild\n{sequence}\n")
+    genotype = write(tmp_path / "genotype.csv",
+        "sample_id,genotype,predicted_genotype,reportable_genotype,confidence_status\n"
+        "sample,ECSA,ECSA,Unassigned,insufficient_evidence\n")
+    run([
+        "python3", "bin/build_chikv_phylogeny.py", "--consensus", str(consensus),
+        "--reference", str(reference), "--genotype-results", str(genotype),
+        "--alignment", str(tmp_path / "a.fa"), "--distances", str(tmp_path / "d.csv"),
+        "--metadata", str(tmp_path / "m.csv"), "--tree", str(tmp_path / "t.nwk"),
+    ])
+    with open(tmp_path / "m.csv", newline="") as handle:
+        rows = {row["record_id"]: row for row in csv.DictReader(handle)}
+    assert rows["sample"]["genotype"] == "Unassigned"
+    assert rows["sample"]["predicted_genotype"] == "ECSA"
+    assert rows["sample"]["confidence_status"] == "insufficient_evidence"
+    assert "sample" in (tmp_path / "t.nwk").read_text()
 
 
 def test_report_hides_lineage_column(tmp_path):
@@ -347,6 +433,21 @@ def test_report_hides_lineage_column(tmp_path):
     content = html.read_text()
     assert "<th>lineage</th>" not in content
     assert "| wild | ECSA | KP164569" not in content
+    assert "Not assessed (legacy result)" in content
+
+
+def test_report_distinguishes_rejected_raw_prediction_from_reportable_genotype(tmp_path):
+    sample_summary = write(tmp_path / "summary.csv", "sample_id,absolute_acgt_completeness,phylogeny_screen_50_backbone,phylogeny_screen_70_broad_group\ns,0.8,meets_exploratory_screen,meets_exploratory_screen\n")
+    genotype = write(tmp_path / "genotype.csv", "sample_id,genotype,predicted_genotype,reportable_genotype,confidence_status,confidence_criteria_version,comparable_bases_pass,comparable_fraction_pass,identity_pass,identity_margin_pass,confidence_failed_criteria,identity,compared_bases,comparable_fraction,identity_margin,best_reference,status\ns,ECSA,ECSA,Unassigned,insufficient_evidence,C1-v1,false,false,true,false,comparable_bases|comparable_fraction|identity_margin,1.0,107,0.008893,0.009346,EF452493.1,nearest_reference_only\n")
+    html = tmp_path / "report.html"
+    pdf = tmp_path / "report.pdf"
+    run(["python3", "bin/render_chikscan_report.py", "--sample-summary", str(sample_summary), "--genotypes", str(genotype), "--html", str(html), "--pdf", str(pdf)])
+    content = html.read_text()
+    assert "ECSA" in content and "Unassigned" in content
+    assert "insufficient_evidence" in content
+    assert "C1 is an evidence-screening rule" in content
+    assert ">0.8<" in content or "0.8" in content
+    assert pdf.stat().st_size > 500
 
 
 def test_html_phylogeny_highlights_samples_and_vaccine_references(tmp_path):
@@ -435,7 +536,8 @@ def test_pdf_keeps_long_sample_ids(tmp_path):
         str(pdf),
     ])
     content = pdf.read_bytes().decode("latin-1")
-    assert long_sample in content
+    visible_text = "".join(re.findall(r"Td \((.*?)\) Tj ET", content))
+    assert long_sample in visible_text
     assert long_sample[:31] + "..." not in content
 
 

@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use ChikScan, cite this software version and the underlying tools listed in CITATIONS.md."
+type: software
+title: "ChikScan"
+abstract: "Nextflow DSL2 software for CHIKV read processing, consensus and variant analysis, nearest-reference genotype comparison with an operational C1 evidence screen, phylogenetic summaries, and batch reports."
+authors:
+  - family-names: "Martins Henrique"
+    given-names: "B. V."
+    affiliation: "Laboratório Central de Saúde Pública do Distrito Federal (LACEN-DF), Brasília, Brazil; Hospital da Criança de Brasília José Alencar (HCB), Brasília, Brazil"
+  - family-names: "Matos Roll"
+    given-names: "Mariana"
+    affiliation: "Laboratório Central de Saúde Pública do Distrito Federal (LACEN-DF), Brasília, Brazil"
+  - family-names: "Vieira"
+    given-names: "Lucas Luiz"
+    affiliation: "Laboratório Central de Saúde Pública do Distrito Federal (LACEN-DF), Brasília, Brazil"
+  - family-names: "Queiroz"
+    given-names: "Fabiano José"
+    affiliation: "Laboratório Central de Saúde Pública do Distrito Federal (LACEN-DF), Brasília, Brazil"
+  - family-names: "de Castro Moreira dos Santos"
+    given-names: "Agenor"
+    name-suffix: "Júnior"
+    affiliation: "Laboratório Central de Saúde Pública do Distrito Federal (LACEN-DF), Brasília, Brazil; Hospital da Criança de Brasília José Alencar (HCB), Brasília, Brazil"
+version: "0.2.0"
+repository-code: "https://github.com/brennovmh/ChikScan"
+license: MIT
+keywords:
+  - chikungunya virus
+  - genomic surveillance
+  - Nextflow
+  - viral genomics
+  - genotype assignment

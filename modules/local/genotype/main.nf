@@ -27,6 +27,7 @@ process GENOTYPE {
     "${task.process}":
         python: \$(python3 --version | sed 's/Python //g')
         edlib: 1.3.9.post1
+        confidence_rules: C1-v1
     END_VERSIONS
     """
 }

@@ -4,7 +4,9 @@ import argparse
 import base64
 import csv
 import html
+import math
 import sys
+from collections import Counter as CounterLike
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -45,6 +47,37 @@ def without_lineage(rows):
     return [{key: value for key, value in row.items() if key != "lineage"} for row in rows]
 
 
+def genotyping_display_rows(rows):
+    """Avoid presenting the legacy raw `genotype` column as reportable."""
+    columns = [
+        "sample_id", "predicted_genotype", "reportable_genotype", "best_reference",
+        "identity", "compared_bases", "comparable_fraction", "second_genotype",
+        "second_genotype_identity", "identity_margin", "confidence_status",
+        "confidence_criteria_version", "comparable_bases_pass", "comparable_fraction_pass",
+        "identity_pass", "identity_margin_pass", "confidence_failed_criteria",
+        "confidence_reason", "status", "note",
+    ]
+    output = []
+    for row in rows:
+        item = {key: row.get(key, "") for key in columns}
+        item["predicted_genotype"] = item["predicted_genotype"] or row.get("genotype", "")
+        item["reportable_genotype"] = item["reportable_genotype"] or "Not assessed (legacy result)"
+        item["confidence_status"] = item["confidence_status"] or "not_assessed"
+        output.append(item)
+    return output
+
+
+def phylogeny_display_rows(rows):
+    output = []
+    for row in rows:
+        item = dict(row)
+        if "reportable_genotype" not in item:
+            item["reportable_genotype"] = item.get("genotype", "") if item.get("role") == "reference" else "Unassigned"
+            item["genotype"] = item["reportable_genotype"]
+        output.append(item)
+    return output
+
+
 def to_float(value, default=0.0):
     try:
         return float(value)
@@ -61,7 +94,19 @@ def format_percent(value):
 
 
 def format_pdf_percent(value):
-    return f"{clamp(to_float(value)) * 100:.1f}%"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "N/A"
+    return f"{clamp(number) * 100:.1f}%" if math.isfinite(number) else "N/A"
+
+
+def format_pdf_depth(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "N/A"
+    return f"{number:.0f}x" if math.isfinite(number) else "N/A"
 
 
 def coverage_color(value):
@@ -176,18 +221,55 @@ def source_summary(genotype_rows):
     return counts
 
 
+def genotype_batch_summaries(genotype_rows):
+    statuses = {name: sum(row.get("confidence_status") == name for row in genotype_rows)
+                for name in ("criteria_met", "insufficient_evidence", "no_assignment")}
+    raw_counts = {}
+    reportable_counts = {}
+    for row in genotype_rows:
+        predicted = (row.get("predicted_genotype") or row.get("genotype") or "").strip()
+        reportable = (row.get("reportable_genotype") or "Unassigned").strip()
+        if predicted and predicted.lower() not in {"ambiguous", "unassigned", "unclassified", "none"}:
+            raw_counts[predicted] = raw_counts.get(predicted, 0) + 1
+        reportable_counts[reportable] = reportable_counts.get(reportable, 0) + 1
+    component_fields = [
+        "comparable_bases_pass", "comparable_fraction_pass", "identity_pass", "identity_margin_pass"
+    ]
+    failures = {
+        field: sum(str(row.get(field, "")).strip().lower() not in {"true", "1", "yes"} for row in genotype_rows)
+        for field in component_fields
+        if any(field in row for row in genotype_rows)
+    }
+    summary_rows = [
+        {"metric": "total genotype records", "count": len(genotype_rows), "denominator": len(genotype_rows)},
+        {"metric": "raw genotype predictions", "count": sum(raw_counts.values()), "denominator": len(genotype_rows)},
+        {"metric": "C1 criteria met", "count": statuses["criteria_met"], "denominator": len(genotype_rows)},
+        {"metric": "insufficient evidence", "count": statuses["insufficient_evidence"], "denominator": len(genotype_rows)},
+        {"metric": "no assignment", "count": statuses["no_assignment"], "denominator": len(genotype_rows)},
+    ]
+    summary_rows.extend(
+        {"metric": f"failed {field.removesuffix('_pass')}", "count": count, "denominator": len(genotype_rows)}
+        for field, count in failures.items()
+    )
+    raw_rows = [{"genotype": label, "count": count, "denominator": len(genotype_rows)}
+                for label, count in sorted(raw_counts.items())]
+    reportable_rows = [{"genotype": label, "count": count, "denominator": len(genotype_rows)}
+                       for label, count in sorted(reportable_counts.items())]
+    return summary_rows, raw_rows, reportable_rows
+
+
 def alert_rows(sample_rows, genotype_rows):
     alerts = []
     for row in genotype_rows:
-        status = row.get("status", "")
+        status = row.get("confidence_status") or row.get("status", "")
         source = row.get("source", "unknown")
-        if status in {"low_confidence", "ambiguous", "failed"}:
+        if status in {"insufficient_evidence", "no_assignment", "low_confidence", "ambiguous", "failed"}:
             alerts.append(
                 {
                     "sample_id": row.get("sample_id", ""),
                     "type": "genotyping",
                     "severity": "high" if status == "failed" else "medium",
-                    "message": f"status={status or 'missing'}; source={source}",
+                    "message": f"confidence_status={status or 'missing'}; predicted={row.get('predicted_genotype') or row.get('genotype') or 'none'}; source={source}",
                 }
             )
     for row in sample_rows:
@@ -230,15 +312,41 @@ def report_findings(sample_rows, genotype_rows, alerts):
         for row in sample_rows
         if to_float(row.get("consensus_n_fraction", "")) > 0.2
     ]
-    assigned = [
-        row.get("sample_id", "")
-        for row in genotype_rows
-        if row.get("status", "") == "nearest_reference_only"
-    ]
+    reportable = [row for row in genotype_rows if row.get("confidence_status") == "criteria_met"]
+    insufficient = [row for row in genotype_rows if row.get("confidence_status") == "insufficient_evidence"]
+    no_assignment = [row for row in genotype_rows if row.get("confidence_status") == "no_assignment"]
     uncertain = sorted({row.get("sample_id", "") for row in alerts if row.get("type") in {"coverage", "consensus", "genotyping"}})
 
     findings.append(f"{len(sample_rows)} sample(s) were included in this batch report.")
-    findings.append(f"{len(assigned)} sample(s) have a nearest-reference genotype result; lineage and source require separate validation.")
+    if any("confidence_status" in row for row in genotype_rows):
+        raw_prediction_count = sum(
+            bool((row.get("predicted_genotype") or row.get("genotype") or "").strip())
+            and (row.get("predicted_genotype") or row.get("genotype") or "").strip().lower()
+            not in {"ambiguous", "unassigned", "unclassified", "none"}
+            for row in genotype_rows
+        )
+        findings.append(
+            f"Genotyping denominator: {len(genotype_rows)}; raw predictions: {raw_prediction_count}; "
+            f"reportable genotypes: {len(reportable)}; insufficient evidence: {len(insufficient)}; "
+            f"no assignment: {len(no_assignment)}."
+        )
+        failed_components = [
+            f"{field.replace('_pass', '')}={sum(str(row.get(field, '')).lower() not in {'true', '1', 'yes'} for row in genotype_rows)}"
+            for field in ("comparable_bases_pass", "comparable_fraction_pass", "identity_pass", "identity_margin_pass")
+        ]
+        findings.append("C1 component failures: " + ", ".join(failed_components) + f" (denominator: {len(genotype_rows)}).")
+        reportable_distribution = CounterLike(row.get("reportable_genotype", "Unassigned") or "Unassigned" for row in genotype_rows)
+        findings.append("Reportable genotype distribution: " + ", ".join(f"{key}={value}" for key, value in sorted(reportable_distribution.items())) + ".")
+        findings.append("C1 is an evidence-screening rule, not a calibrated probability or confirmation of lineage.")
+    else:
+        findings.append("Genotype confidence was not assessed in these legacy results; raw nearest-reference calls are not reportable calls.")
+    if sample_rows and "absolute_acgt_completeness" in sample_rows[0]:
+        screen50 = sum(row.get("phylogeny_screen_50_backbone") == "meets_exploratory_screen" for row in sample_rows)
+        screen70 = sum(row.get("phylogeny_screen_70_broad_group") == "meets_exploratory_screen" for row in sample_rows)
+        findings.append(
+            f"Exploratory phylogeny screens: {screen50}/{len(sample_rows)} meet >=50% absolute ACGT completeness for insertion into a high-completeness backbone; "
+            f"{screen70}/{len(sample_rows)} meet >=70% for broad genotype grouping. These screens do not filter trees or guarantee stability."
+        )
     if low_genome:
         findings.append("Low genome breadth was detected in: " + ", ".join(filter(None, low_genome)) + ".")
     else:
@@ -258,10 +366,12 @@ def findings_html(findings):
 
 def summary_cards(sample_rows, genotype_rows, alerts):
     counts = source_summary(genotype_rows)
+    status_counts = {name: sum(row.get("confidence_status") == name for row in genotype_rows) for name in ("criteria_met", "insufficient_evidence", "no_assignment")}
     cards = [
         ("Samples", str(len(sample_rows))),
-        ("Wild-like", str(counts["wild"])),
-        ("Source unknown", str(counts["unknown"])),
+        ("Reportable genotypes", str(status_counts["criteria_met"])),
+        ("Insufficient evidence", str(status_counts["insufficient_evidence"])),
+        ("No assignment", str(status_counts["no_assignment"])),
         ("Alerts", str(len(alerts))),
     ]
     return (
@@ -708,14 +818,22 @@ def write_html(output, sample_rows, genotype_rows, tree, phylogeny_rows, gene_ro
     {html_table(sample_rows)}
 
     <h2>Genotyping</h2>
-    {html_table(without_lineage(genotype_rows))}
+    <p class="section-note">Predicted genotype preserves the raw nearest-reference result. Reportable genotype is shown only when all four C1 criteria pass; otherwise it is Unassigned. C1 is not a probability of correctness.</p>
+    {html_table(genotyping_display_rows(genotype_rows))}
+    <h3>Batch confidence summary</h3>
+    {html_table(genotype_batch_summaries(genotype_rows)[0])}
+    <h3>Reportable genotype distribution</h3>
+    {html_table(genotype_batch_summaries(genotype_rows)[2])}
+    <h3>Raw prediction distribution</h3>
+    {html_table(genotype_batch_summaries(genotype_rows)[1])}
 
     <h2>Phylogeny</h2>
+    <p class="section-note">Absolute ACGT completeness screens are task-specific exploratory guidance only. They do not remove samples from trees, guarantee topology stability, or assess fine intragenotypic suitability.</p>
     {phylogeny_note}
     <div class="figure-wrap">{phylogeny}</div>
 
     <h2>Phylogeny Metadata</h2>
-    {html_table(without_lineage(phylogeny_rows))}
+    {html_table(without_lineage(phylogeny_display_rows(phylogeny_rows)))}
 
     <h2>Newick</h2>
     <pre>{html.escape(tree or 'No tree available.')}</pre>
@@ -767,6 +885,27 @@ def pdf_fit_text(x, y, text, max_width, size=8, min_size=4.5, font="F1", color="
     return pdf_text(x, y, text, round(size, 2), font, color)
 
 
+def pdf_cell_lines(value, max_width, size=8, min_size=6):
+    """Fit a short cell or wrap it without discarding any characters."""
+    value = str(value or "")
+    width = max_width * 0.96  # reserve a gap between adjacent columns
+    measured = pdf_text_width(value, size)
+    if measured <= width:
+        return [(value, size)]
+    fitted_size = size * width / measured
+    if fitted_size >= min_size:
+        return [(value, round(fitted_size, 2))]
+    lines = []
+    current = ""
+    for character in value:
+        if current and pdf_text_width(current + character, min_size) > width:
+            lines.append((current, min_size))
+            current = ""
+        current += character
+    lines.append((current, min_size))
+    return lines
+
+
 def pdf_rect(x, y, width, height, color):
     return f"q {pdf_rgb(color)} rg {x:.1f} {y:.1f} {width:.1f} {height:.1f} re f Q"
 
@@ -776,7 +915,12 @@ def pdf_line(x1, y1, x2, y2, color="#d8e0e8", width=1):
 
 
 def wrap_text(text, max_chars):
-    words = str(text).split()
+    words = []
+    for word in str(text).split():
+        while len(word) > max_chars:
+            words.append(word[:max_chars])
+            word = word[max_chars:]
+        words.append(word)
     if not words:
         return [""]
     lines = []
@@ -836,22 +980,47 @@ def build_pdf_pages(sample_rows, genotype_rows, gene_rows, alerts, findings, gen
             current.append(pdf_text(48, y, line, size, "F1", color))
             y -= leading
 
+    def table_header(headers):
+        nonlocal y
+        current.append(pdf_rect(40, y - 17, 532, 19, "#e7f1f2"))
+        for label, x in headers:
+            current.append(pdf_text(x, y - 11, label, 8, "F2", "#243746"))
+        y -= 27
+
+    def table_row(section, headers, cells):
+        nonlocal y
+        wrapped = [(x, pdf_cell_lines(value, width, size)) for x, value, width, size in cells]
+        height = max(15, 9 * max(len(lines) for _, lines in wrapped))
+        if height > 600:
+            raise ValueError(f"PDF table row too tall to fit a page in {section}")
+        if y - height < 48:
+            add_page()
+            heading(section + " (continued)")
+            table_header(headers)
+        current.append(pdf_line(40, y + 6, 572, y + 6, "#eef2f6", 0.8))
+        for x, lines in wrapped:
+            for index, (value, size) in enumerate(lines):
+                current.append(pdf_text(x, y - 6 - 9 * index, value, size))
+        y -= height
+
     add_page()
     current.append(pdf_text(40, y, "ChikScan Batch Report", 24, "F2"))
     current.append(pdf_text(40, y - 22, "Chikungunya sequencing surveillance", 11, "F1", "#5f6f7f"))
     current.append(pdf_text(40, y - 38, f"Generated {generated_at}", 9, "F1", "#5f6f7f"))
     y -= 72
 
-    counts = source_summary(genotype_rows)
+    counts = {name: sum(row.get("confidence_status") == name for row in genotype_rows)
+              for name in ("criteria_met", "insufficient_evidence", "no_assignment")}
     cards = [
         ("Samples", len(sample_rows), "#0f766e"),
-        ("Wild-like", counts["wild"], SOURCE_COLORS["wild"]),
-        ("Source unknown", counts["unknown"], SOURCE_COLORS["unknown"]),
+        ("Reportable", counts["criteria_met"], "#1b9e77"),
+        ("Insufficient", counts["insufficient_evidence"], "#f08c00"),
+        ("No assignment", counts["no_assignment"], "#7570b3"),
         ("Alerts", len(alerts), "#ba3a20" if alerts else "#52606d"),
     ]
-    card_width = 96
+    card_width = 83
     for index, (label, value, color) in enumerate(cards):
-        x = 40 + index * 106
+        x = 40 + index * 88
         current.append(pdf_rect(x, y - 48, card_width, 48, "#f7f9fb"))
         current.append(pdf_rect(x, y - 48, 5, 48, color))
         current.append(pdf_text(x + 12, y - 18, label, 8, "F2", "#5f6f7f"))
@@ -864,58 +1033,50 @@ def build_pdf_pages(sample_rows, genotype_rows, gene_rows, alerts, findings, gen
     if len(findings) > 5:
         paragraph(f"- {len(findings) - 5} additional interpretation note(s) omitted from this compact PDF.", color="#5f6f7f")
 
+    ensure(120)
     heading("Sample Results")
     paragraph("CSV reads_total/mapped count alignment records; reads_primary excludes secondary and supplementary records.", max_chars=84)
     genotype_lookup = genotype_by_sample(genotype_rows)
-    current.append(pdf_rect(40, y - 17, 532, 19, "#e7f1f2"))
-    headers = [("Sample", 44), ("Source", 238), ("Genotype", 306), ("Genome 1x", 382), ("Genome 10x", 454), ("Mean", 526)]
-    for label, x in headers:
-        current.append(pdf_text(x, y - 11, label, 8, "F2", "#243746"))
-    y -= 27
-    for row in sorted(sample_rows, key=lambda item: item.get("sample_id", ""))[:18]:
-        ensure(22)
+    sample_headers = [("Sample", 44), ("Source", 238), ("Reportable / C1", 300), ("Genome 1x", 410), ("Genome 10x", 470), ("Mean", 530)]
+    table_header(sample_headers)
+    for row in sorted(sample_rows, key=lambda item: item.get("sample_id", "")):
         genotype = genotype_lookup.get(row.get("sample_id", ""), {})
-        current.append(pdf_line(40, y + 6, 572, y + 6, "#eef2f6", 0.8))
-        current.append(pdf_fit_text(44, y - 6, row.get("sample_id", ""), 184, 8))
-        current.append(pdf_text(238, y - 6, genotype.get("source", "unknown"), 8))
-        current.append(pdf_text(306, y - 6, genotype.get("genotype", "unclassified"), 8))
-        current.append(pdf_text(382, y - 6, format_pdf_percent(row.get("genome_breadth_1x", "")), 8))
-        current.append(pdf_text(454, y - 6, format_pdf_percent(row.get("genome_breadth_10x", "")), 8))
-        current.append(pdf_text(526, y - 6, f"{to_float(row.get('genome_mean_depth', '')):.0f}x", 8))
-        y -= 20
-    if len(sample_rows) > 18:
-        paragraph(f"{len(sample_rows) - 18} additional sample(s) omitted from compact PDF. See HTML/CSV outputs for full tables.", color="#5f6f7f")
+        reported = genotype.get("reportable_genotype") or "Not assessed"
+        c1_status = genotype.get("confidence_status") or "not_assessed"
+        table_row("Sample Results", sample_headers, [
+            (44, row.get("sample_id", ""), 184, 8),
+            (238, genotype.get("source", "unknown"), 55, 8),
+            (300, f"{reported} / {c1_status}", 103, 7),
+            (410, format_pdf_percent(row.get("genome_breadth_1x", "")), 52, 8),
+            (470, format_pdf_percent(row.get("genome_breadth_10x", "")), 52, 8),
+            (530, format_pdf_depth(row.get("genome_mean_depth", "")), 38, 8),
+        ])
 
+    ensure(90)
     heading("E1/E2 Coverage At >=10x")
     key_rows = key_gene_rows(gene_rows)
     if key_rows:
-        current.append(pdf_rect(40, y - 17, 532, 19, "#e7f1f2"))
-        headers = [("Sample", 44), ("Feature", 250), ("10x breadth", 336), ("Mean depth", 430), ("Min depth", 516)]
-        for label, x in headers:
-            current.append(pdf_text(x, y - 11, label, 8, "F2", "#243746"))
-        y -= 27
-        for row in key_rows[:24]:
-            ensure(22)
-            current.append(pdf_line(40, y + 6, 572, y + 6, "#eef2f6", 0.8))
-            current.append(pdf_fit_text(44, y - 6, row.get("sample_id", ""), 198, 8))
-            current.append(pdf_text(250, y - 6, display_feature_name(row), 8))
-            current.append(pdf_text(336, y - 6, format_pdf_percent(row.get("breadth_10x", "")), 8))
-            current.append(pdf_text(430, y - 6, f"{to_float(row.get('mean_depth', '')):.0f}x", 8))
-            current.append(pdf_text(516, y - 6, f"{to_float(row.get('min_depth', '')):.0f}x", 8))
-            y -= 20
+        coverage_headers = [("Sample", 44), ("Feature", 250), ("10x breadth", 336), ("Mean depth", 430), ("Min depth", 516)]
+        table_header(coverage_headers)
+        for row in key_rows:
+            table_row("E1/E2 Coverage At >=10x", coverage_headers, [
+                (44, row.get("sample_id", ""), 198, 8),
+                (250, display_feature_name(row), 79, 8),
+                (336, format_pdf_percent(row.get("breadth_10x", "")), 86, 8),
+                (430, format_pdf_depth(row.get("mean_depth", "")), 79, 8),
+                (516, format_pdf_depth(row.get("min_depth", "")), 51, 8),
+            ])
     else:
         paragraph("No gene/domain coverage rows were available for PDF summary.", color="#5f6f7f")
 
     if alerts:
         heading("Alerts")
-        for alert in alerts[:10]:
-            paragraph(
-                "{sample_id}: {type} / {severity} - {message}".format(**alert),
-                color="#8a1c0a",
-                max_chars=82,
-            )
-        if len(alerts) > 10:
-            paragraph(f"{len(alerts) - 10} additional alert(s) omitted from compact PDF.", color="#5f6f7f")
+        for alert in alerts:
+            message = "{sample_id}: {type} / {severity} - {message}".format(**alert)
+            if y - 13 * len(wrap_text(message, 82)) < 48:
+                add_page()
+                heading("Alerts (continued)")
+            paragraph(message, color="#8a1c0a", max_chars=82)
 
     heading("Notes")
     paragraph("This compact PDF intentionally omits raw Newick strings, full metadata tables, and exhaustive CSV fields. Use the HTML report and CSV outputs for audit-level detail.", color="#5f6f7f")

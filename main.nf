@@ -7,10 +7,10 @@ include { CHIKSCAN } from './workflows/chikscan'
 workflow {
     if (params.help) {
         log.info """
-        ChikScan
+        ChikScan v${workflow.manifest.version}
 
         Usage:
-          nextflow run brennovmh/ChikScan -r main --input samplesheet.csv --outdir results -profile docker
+          nextflow run brennovmh/ChikScan -r v0.2.0 --input samplesheet.csv --outdir results -profile docker
 
         Required arguments:
           --input    CSV samplesheet with columns: sample,fastq_1,fastq_2
@@ -30,11 +30,16 @@ workflow {
           --skip_alignment  Skip BWA-MEM alignment and BAM processing
           --skip_coverage   Skip per-base depth and coverage summary
           --skip_consensus  Skip variant calling and consensus FASTA generation
-          --skip_genotyping  Skip nearest-reference genotype comparison
+          --skip_genotyping  Skip nearest-reference genotype comparison and C1 interpretation
           --skip_phylogeny   Skip batch distance tree generation
           --skip_report      Skip final batch HTML/PDF report
           --min_consensus_depth  Minimum depth for unmasked consensus bases
           --min_phylogeny_depth  Minimum mean depth required to include a sample in phylogeny
+
+        Genotype output preserves the raw nearest-reference prediction and
+        reports a genotype only when all four frozen C1 evidence criteria pass.
+        The 50% and 70% absolute ACGT phylogeny screens are exploratory guidance,
+        never automatic filters or guarantees of topology stability.
         """.stripIndent()
         return
     }

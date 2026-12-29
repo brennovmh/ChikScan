@@ -23,15 +23,21 @@ References are ranked by identity, then comparable bases, then accession. The
 margin is the best identity minus the identity of the best reference carrying
 a *different* genotype. It is blank when no second genotype is available.
 Equal identity across genotypes gives an ambiguous result. No identity,
-completeness, or margin threshold has been added. `genotype` is a
-nearest-reference inference. `lineage=unassigned` and `source=unknown` are
-intentional: the reference's annotations are separate columns and cannot
-validate sample lineage or vaccine/wild origin.
+completeness, or margin threshold changes the raw reference-selection
+algorithm. A separate C1 status layer evaluates four frozen evidence criteria
+documented in [`confidence_framework.md`](confidence_framework.md).
+`genotype` retains the raw nearest-reference inference and
+`predicted_genotype` names it explicitly. Only `reportable_genotype` is
+eligible for reporting after C1; it is `Unassigned` when the prediction is
+absent or evidence is insufficient. `lineage=unassigned` and `source=unknown`
+remain intentional: reference annotations cannot validate sample lineage or
+vaccine/wild origin.
 
-The HTML/PDF report uses the appended columns without changing the original
-CSV column names. Sample source unknown is expected and does not itself raise
-a genotyping alert. Phylogeny retains its separate metadata and algorithm;
-its source labels should be interpreted independently of this genotyping CSV.
+The HTML/PDF report distinguishes predicted and reportable genotypes and shows
+the C1 component results. Sample source unknown is expected and does not itself
+raise a genotyping alert. Phylogeny retains its separate tree algorithm;
+metadata distinguish C1 reportability from nearest-reference proximity.
+Absolute-completeness screens are descriptive and do not filter a tree.
 
 ## Reproduction
 

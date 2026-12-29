@@ -6,6 +6,8 @@ import gzip
 import re
 import sys
 
+from confidence_rules import phylogenetic_screens
+
 
 def open_text(path):
     if path.endswith(".gz"):
@@ -156,11 +158,13 @@ def parse_consensus(path):
     acgt_count = sum(sequence.count(base) for base in "ACGT")
     gc_count = sequence.count("G") + sequence.count("C")
 
+    phylogeny = phylogenetic_screens(sequence)
     return {
         "consensus_length": length,
         "consensus_n_bases": n_count,
         "consensus_n_fraction": f"{n_count / length:.6f}" if length else "",
         "consensus_gc_fraction": f"{gc_count / acgt_count:.6f}" if acgt_count else "",
+        **phylogeny,
     }
 
 
@@ -272,6 +276,11 @@ def main():
         "consensus_n_bases",
         "consensus_n_fraction",
         "consensus_gc_fraction",
+        "consensus_acgt_bases",
+        "absolute_acgt_completeness",
+        "phylogeny_screen_50_backbone",
+        "phylogeny_screen_70_broad_group",
+        "fine_intragenotypic_assessment",
         "low_coverage_intervals",
         "low_coverage_bases",
         "variant_records",

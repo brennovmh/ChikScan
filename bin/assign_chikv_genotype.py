@@ -7,6 +7,8 @@ import sys
 
 import edlib
 
+from confidence_rules import c1_status
+
 
 FIELDNAMES = [
     "sample_id",
@@ -29,6 +31,16 @@ FIELDNAMES = [
     "nearest_reference_lineage",
     "nearest_reference_source",
     "lineage_status",
+    "predicted_genotype",
+    "reportable_genotype",
+    "confidence_status",
+    "confidence_criteria_version",
+    "comparable_bases_pass",
+    "comparable_fraction_pass",
+    "identity_pass",
+    "identity_margin_pass",
+    "confidence_failed_criteria",
+    "confidence_reason",
 ]
 
 
@@ -260,7 +272,7 @@ def assign(sample_id, consensus, references):
         candidates.append(candidate)
 
     if not candidates:
-        return dict.fromkeys(FIELDNAMES, "") | {
+        result = dict.fromkeys(FIELDNAMES, "") | {
             "sample_id": sample_id,
             "genotype": "unassigned",
             "lineage": "unassigned",
@@ -273,6 +285,8 @@ def assign(sample_id, consensus, references):
             "status": "failed",
             "note": "No comparable A/C/G/T bases against genotype references",
         }
+        result.update(c1_status("unassigned", 0, 0, None, None, raw_status="failed"))
+        return result
 
     candidates.sort(key=lambda c: (-c["identity"], -c["compared_bases"], c["reference_id"]))
     best = candidates[0]
@@ -288,7 +302,7 @@ def assign(sample_id, consensus, references):
     if best["source"] == "vaccine":
         notes.append("Nearest reference is vaccine-labeled; sample origin cannot be inferred from proximity")
 
-    return {
+    result = {
         "sample_id": sample_id,
         "best_reference": best["reference_id"],
         "genotype": "ambiguous" if tied else genotype,
@@ -310,6 +324,16 @@ def assign(sample_id, consensus, references):
         "nearest_reference_source": best["source"],
         "lineage_status": "nearest_reference_only",
     }
+    # Apply C1 to full-precision metrics before formatting the legacy CSV fields.
+    result.update(c1_status(
+        result["genotype"],
+        best["compared_bases"],
+        best["comparable_fraction"],
+        best["identity"],
+        margin,
+        raw_status=result["status"],
+    ))
+    return result
 
 
 def main():
