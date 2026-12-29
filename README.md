@@ -19,7 +19,9 @@
 
 [![ChikScan workflow metro map](docs/chikscan_metro.svg)](docs/chikscan_metro.svg)
 
-[Open the full-size vector map](docs/chikscan_metro.svg) · [Edit the map source](docs/chikscan_metro.mmd). Colored lines distinguish QC, mapping, variants, genotype interpretation, phylogeny, and reporting. Connections indicate data dependencies, not a mandatory serial order; optional branches depend on the selected parameters and available GFF annotation. See [Architecture](docs/architecture.md) for the process graph.
+[Vector SVG](docs/chikscan_metro.svg) · [Publication PDF](docs/chikscan_metro.pdf) · [Python figure source](docs/chikscan_metro.py) · [Detailed dependency graph](docs/chikscan_metro.mmd).
+
+The schematic groups read processing, reference-guided reconstruction, genome analyses and batch reporting. The routes summarize data dependencies rather than execution order; independent branches can run concurrently. Genotype reference validation precedes Edlib comparison. C1 assesses evidence sufficiency without changing the raw prediction; mean depth, not C1 or completeness guidance, governs inclusion in the descriptive batch UPGMA tree. The figure can also be exported at 600 dpi with `python docs/chikscan_metro.py` (Matplotlib). See [Architecture](docs/architecture.md) for details.
 
 ## Key features
 
