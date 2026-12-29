@@ -1,6 +1,6 @@
 # Reproducibility
 
-Record the ChikScan tag and commit, Nextflow version, profile, complete command, samplesheet checksum, reference-asset checksums, container image identifiers or Conda environment, and output manifest. The release manifest version is `0.2.0`; pin `-r v0.2.0` only after that tag is published. The Docker genotyper image is digest-pinned in its module. Other process images use explicit tags; preserve the resolved image identifiers for an exact rerun.
+Record the ChikScan tag and commit, Nextflow version, profile, complete command, samplesheet checksum, reference-asset checksums, container image identifiers or Conda environment, and output manifest. The current release manifest version is `0.2.1`; use `-r v0.2.1` after the tag is published. The validated v0.2.0 release remains independently pinned by its original tag and commit; use that tag when reproducing the original release. The v0.2.1 patch changes only documentation and release metadata. The Docker genotyper image is digest-pinned in its module. Other process images use explicit tags; preserve the resolved image identifiers for an exact rerun.
 
 For a public fixture smoke check from a local checkout:
 

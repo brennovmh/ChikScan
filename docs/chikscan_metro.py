@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate ChikScan's continuous metro-map diagram.
 
-The schematic summarizes the default Nextflow DSL2 workflow (v0.2.0).
+The schematic summarizes the default Nextflow DSL2 workflow (v0.2.1).
 Shared track = shared processing; colored branches = parallel analyses.
 It is a conceptual process map, not a literal Nextflow execution DAG.
 The visual approach is inspired by nf-core's workflow-schematic convention;
@@ -244,7 +244,7 @@ def main():
     args.outdir.mkdir(parents=True,exist_ok=True)
     fig=draw()
     for fmt in args.formats:
-        metadata=({"Date":None,"Title":"ChikScan v0.2.0 workflow metro map",
+        metadata=({"Date":None,"Title":"ChikScan v0.2.1 workflow metro map",
                    "Description":"A continuous schematic of ChikScan's default workflow."}
                   if fmt=="svg" else
                   {"CreationDate":None,"ModDate":None} if fmt=="pdf" else {})

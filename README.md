@@ -4,14 +4,14 @@
 
 <p align="center">
   <a href="https://www.nextflow.io/docs/latest/dsl2.html"><img alt="Nextflow DSL2" src="https://img.shields.io/badge/Nextflow-DSL2-236E6E"></a>
-  <a href="CHANGELOG.md"><img alt="Version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-355C7D"></a>
+  <a href="CHANGELOG.md"><img alt="Version 0.2.1" src="https://img.shields.io/badge/version-0.2.1-355C7D"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-4B5563"></a>
   <a href="https://www.docker.com/"><img alt="Docker profile available" src="https://img.shields.io/badge/profile-Docker-2F6FA8"></a>
 </p>
 
 # ChikScan
 
-**Chikungunya virus sequencing analysis and genomic surveillance with Nextflow DSL2.** ChikScan v0.2.0 takes single-end or paired-end FASTQ reads through quality control, reference-guided consensus and variant analysis, nearest-reference genotype comparison, a descriptive batch distance tree, and HTML/PDF reporting. Raw genotype predictions remain visible alongside a separate operational evidence screen.
+**Chikungunya virus sequencing analysis and genomic surveillance with Nextflow DSL2.** ChikScan v0.2.1 takes single-end or paired-end FASTQ reads through quality control, reference-guided consensus and variant analysis, nearest-reference genotype comparison, a descriptive batch distance tree, and HTML/PDF reporting. Raw genotype predictions remain visible alongside a separate operational evidence screen.
 
 > ChikScan is research software. Interpret genomic results alongside sequence quality, reference choice, and epidemiological evidence; it is not a diagnostic test.
 
@@ -40,10 +40,10 @@ cd ChikScan
 nextflow run . -profile docker --input samplesheet.csv --outdir results
 ```
 
-For a version-pinned remote run, use the v0.2.0 tag when it is published:
+For a version-pinned remote run after publication of the v0.2.1 tag:
 
 ```bash
-nextflow run brennovmh/ChikScan -r v0.2.0 -profile docker \
+nextflow run brennovmh/ChikScan -r v0.2.1 -profile docker \
   --input samplesheet.csv --outdir results
 ```
 
@@ -117,6 +117,8 @@ The routine tree is an **UPGMA tree of masked pairwise consensus distances**, wi
 Absolute ACGT completeness means A/C/G/T consensus bases divided by full consensus length. The reported **50%** screen guides exploratory insertion of one query into a high-completeness backbone; **70%** guides exploratory broad-genotype grouping when multiple genomes are incomplete. These screens do not filter the tree and are separate from C1 genotype criteria. The proposed **95%** screen for fine within-genotype placement **was not validated** and is not an operational cutoff. See [Phylogenetic interpretation](docs/phylogenetic_interpretation.md).
 
 ## Validation and limitations
+
+Version 0.2.1 is a documentation and release-metadata update to v0.2.0. The validated analysis components and reference assets are unchanged; the scientific evaluations have not been rerun for this patch release.
 
 [Validation and benchmarking](docs/validation.md) separates BioSamples, sequencing units, unique genomes, dependent synthetic masking conditions, and trees. The main limits are predominantly submitter-provided Tier B genotype labels, scarce West African genomes, incomplete cohort independence and analytic blinding, and a documented public-label discrepancy for OQ148658.1. Completeness guidance depends on the tested taxon sets and masking patterns. Review the underlying evidence before claiming lineage, origin, transmission, phenotype, or fine-scale tree placement.
 

@@ -20,7 +20,7 @@ authors:
     given-names: "Agenor"
     name-suffix: "Júnior"
     affiliation: "Laboratório Central de Saúde Pública do Distrito Federal (LACEN-DF), Brasília, Brazil; Hospital da Criança de Brasília José Alencar (HCB), Brasília, Brazil"
-version: "0.2.0"
+version: "0.2.1"
 repository-code: "https://github.com/brennovmh/ChikScan"
 license: MIT
 keywords:

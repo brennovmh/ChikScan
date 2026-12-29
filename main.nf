@@ -10,7 +10,7 @@ workflow {
         ChikScan v${workflow.manifest.version}
 
         Usage:
-          nextflow run brennovmh/ChikScan -r v0.2.0 --input samplesheet.csv --outdir results -profile docker
+          nextflow run brennovmh/ChikScan -r v0.2.1 --input samplesheet.csv --outdir results -profile docker
 
         Required arguments:
           --input    CSV samplesheet with columns: sample,fastq_1,fastq_2

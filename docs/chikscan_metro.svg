@@ -2,12 +2,12 @@
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
 <svg xmlns:xlink="http://www.w3.org/1999/xlink" width="765.354331pt" height="368.503937pt" viewBox="0 0 765.354331 368.503937" xmlns="http://www.w3.org/2000/svg" version="1.1">
- <title>ChikScan v0.2.0 workflow metro map</title>
+ <title>ChikScan v0.2.1 workflow metro map</title>
  <metadata>
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:title>ChikScan v0.2.0 workflow metro map</dc:title>
+    <dc:title>ChikScan v0.2.1 workflow metro map</dc:title>
     <dc:description>A continuous schematic of ChikScan's default workflow.</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>

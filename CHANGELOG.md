@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Redesigned the README and continuous workflow metro map; added a reproducible Python figure source and vector PDF export.
+- Synchronized the software version, citation metadata and invocation examples.
+- No changes to scientific algorithms, Nextflow analysis modules, reference panels, bundled test inputs or C1/phylogeny interpretation criteria. Frozen validation results remain unchanged and were not regenerated for this documentation patch.
+
 ## 0.2.0
 
 - Documented per-record GenBank/RefSeq sequence correspondence, observed
